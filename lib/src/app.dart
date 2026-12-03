@@ -6,6 +6,7 @@ import 'screens/desktop.dart';
 import 'screens/mobile.dart';
 import 'screens/unlock.dart';
 import 'state.dart';
+import 'theme.dart';
 
 class GardecrinApp extends StatefulWidget {
   const GardecrinApp({super.key});
@@ -41,17 +42,8 @@ class _GardecrinAppState extends State<GardecrinApp> {
     return MaterialApp(
       title: 'Gardecrin',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E7D5B)),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2E7D5B),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       home: controller.isUnlocked
           ? (_isMobile
               ? MobileShell(controller: controller)

@@ -44,10 +44,12 @@ class _UnlockScreenState extends State<UnlockScreen> {
     _pathController.text = '$dir${Platform.pathSeparator}gardecrin.kdbx';
     final available = await _biometric.isAvailable;
     final hasSecret = available && await _biometric.hasSecret;
-    if (mounted) setState(() {
-      _biometricAvailable = available;
-      _hasSecret = hasSecret;
-    });
+    if (mounted) {
+      setState(() {
+        _biometricAvailable = available;
+        _hasSecret = hasSecret;
+      });
+    }
   }
 
   Future<void> _pickPath({required bool save}) async {
@@ -59,7 +61,9 @@ class _UnlockScreenState extends State<UnlockScreen> {
     final path = _pathController.text.trim();
     final password = _passwordController.text;
     if (path.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请选择文件')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请选择密码库文件'), behavior: SnackBarBehavior.floating),
+      );
       return;
     }
     if (_creating) {
@@ -99,164 +103,203 @@ class _UnlockScreenState extends State<UnlockScreen> {
     super.dispose();
   }
 
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          text.toUpperCase(),
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.0,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final controller = widget.controller;
+    final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(Icons.key_off, size: 64, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(height: 8),
-                Text(
-                  'Gardecrin',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.displaySmall,
-                ),
-                Text(
-                  'KeePass / KeePassXC 兼容密码库',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 24),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('打开')),
-                    ButtonSegment(value: true, label: Text('新建')),
-                  ],
-                  selected: {_creating},
-                  onSelectionChanged: (v) => setState(() => _creating = v.first),
-                ),
-                const SizedBox(height: 20),
-                ErrorBanner(message: controller.error),
-                TextField(
-                  controller: _pathController,
-                  decoration: InputDecoration(
-                    labelText: '密码库文件',
-                    prefixIcon: const Icon(Icons.folder_open),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.browse_gallery),
-                      onPressed: () => _pickPath(save: _creating),
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 26, 28, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: scheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Icon(Icons.lock_rounded, color: scheme.onPrimaryContainer, size: 26),
                     ),
-                  ),
-                ),
-                if (_creating) ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(labelText: '数据库名称'),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          value: _kdf,
-                          decoration: const InputDecoration(labelText: 'KDF'),
-                          items: api.supportedKdfs()
-                              .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                              .toList(),
-                          onChanged: (v) => setState(() => _kdf = v ?? _kdf),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Gardecrin',
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: scheme.onSurface),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'KeePass / KeePassXC 兼容密码库',
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 22),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('打开')),
+                        ButtonSegment(value: true, label: Text('新建')),
+                      ],
+                      selected: {_creating},
+                      onSelectionChanged: (v) => setState(() => _creating = v.first),
+                    ),
+                    const SizedBox(height: 20),
+                    ErrorBanner(message: c.error),
+                    if (c.error != null) const SizedBox(height: 10),
+                    _label('密码库文件'),
+                    TextField(
+                      controller: _pathController,
+                      decoration: InputDecoration(
+                        hintText: '选择 .kdbx 文件',
+                        prefixIcon: const Icon(Icons.folder_open_rounded, size: 19),
+                        suffixIcon: IconButton(
+                          icon: const Icon(Icons.browse_gallery_rounded, size: 19),
+                          tooltip: '浏览',
+                          onPressed: () => _pickPath(save: _creating),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          value: _cipher,
-                          decoration: const InputDecoration(labelText: '加密算法'),
-                          items: api.supportedCiphers()
-                              .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                              .toList(),
-                          onChanged: (v) => setState(() => _cipher = v ?? _cipher),
+                    ),
+                    if (_creating) ...[
+                      const SizedBox(height: 16),
+                      _label('数据库名称'),
+                      TextField(
+                        controller: _nameController,
+                        decoration: const InputDecoration(prefixIcon: Icon(Icons.label_outlined, size: 19)),
+                      ),
+                      const SizedBox(height: 16),
+                      _label('安全参数'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _kdf,
+                              decoration: const InputDecoration(labelText: 'KDF'),
+                              items: api.supportedKdfs()
+                                  .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                                  .toList(),
+                              onChanged: (v) => setState(() => _kdf = v ?? _kdf),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _cipher,
+                              decoration: const InputDecoration(labelText: '加密算法'),
+                              items: api.supportedCiphers()
+                                  .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                                  .toList(),
+                              onChanged: (v) => setState(() => _cipher = v ?? _cipher),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_kdf != 'AES-KDF') ...[
+                        const SizedBox(height: 8),
+                        Slider(
+                          value: _memoryMb.toDouble(),
+                          min: 16,
+                          max: 256,
+                          divisions: 15,
+                          label: '$_memoryMb MB',
+                          onChanged: (v) => setState(() => _memoryMb = v.round()),
                         ),
+                      ],
+                      Slider(
+                        value: _iterations.toDouble(),
+                        min: 1,
+                        max: 10,
+                        divisions: 9,
+                        label: '$_iterations 轮',
+                        onChanged: (v) => setState(() => _iterations = v.round()),
                       ),
                     ],
-                  ),
-                  if (_kdf != 'AES-KDF')
-                    Slider(
-                      value: _memoryMb.toDouble(),
-                      min: 16,
-                      max: 256,
-                      divisions: 15,
-                      label: '$_memoryMb MB',
-                      onChanged: (v) => setState(() => _memoryMb = v.round()),
-                    ),
-                  Slider(
-                    value: _iterations.toDouble(),
-                    min: 1,
-                    max: 10,
-                    divisions: 9,
-                    label: '$_iterations 轮',
-                    onChanged: (v) => setState(() => _iterations = v.round()),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: _obscure,
-                  decoration: InputDecoration(
-                    labelText: '主密码',
-                    prefixIcon: const Icon(Icons.lock),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => setState(() => _obscure = !_obscure),
-                    ),
-                  ),
-                  onSubmitted: (_) => _submit(),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _keyfilePath == null ? '密钥文件：未选择' : '密钥文件：${_keyfilePath!.split('/').last}',
-                        overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 16),
+                    _label('主密码'),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: _obscure,
+                      decoration: InputDecoration(
+                        hintText: '输入主密码',
+                        prefixIcon: const Icon(Icons.password_rounded, size: 19),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 19),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
                       ),
+                      onSubmitted: (_) => _submit(),
                     ),
-                    TextButton(
-                      onPressed: () async {
-                        final path = await AppPaths.pickKeyfile();
-                        if (path != null) setState(() => _keyfilePath = path);
-                      },
-                      child: const Text('选择'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(Icons.key_outlined, size: 17, color: scheme.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _keyfilePath == null ? '未选择密钥文件' : _keyfilePath!.split('/').last,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            final path = await AppPaths.pickKeyfile();
+                            if (path != null) setState(() => _keyfilePath = path);
+                          },
+                          child: const Text('选择'),
+                        ),
+                        if (_keyfilePath != null)
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 17),
+                            onPressed: () => setState(() => _keyfilePath = null),
+                          ),
+                      ],
                     ),
-                    if (_keyfilePath != null)
-                      IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => setState(() => _keyfilePath = null),
+                    if (_biometricAvailable)
+                      CheckboxListTile(
+                        value: _remember,
+                        contentPadding: EdgeInsets.zero,
+                        onChanged: (v) => setState(() => _remember = v ?? false),
+                        title: Text(
+                          '使用生物识别记住主密码',
+                          style: TextStyle(fontSize: 12, color: scheme.onSurface),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: c.busy ? null : _submit,
+                      icon: c.busy
+                          ? const SizedBox.square(dimension: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.login_rounded, size: 18),
+                      label: Text(_creating ? '创建密码库' : '解锁'),
+                    ),
+                    if (_biometricAvailable && _hasSecret && !_creating)
+                      TextButton.icon(
+                        onPressed: _biometricUnlock,
+                        icon: const Icon(Icons.fingerprint_rounded, size: 18),
+                        label: const Text('生物识别解锁'),
                       ),
                   ],
                 ),
-                if (_biometricAvailable)
-                  CheckboxListTile(
-                    value: _remember,
-                    onChanged: (v) => setState(() => _remember = v ?? false),
-                    title: const Text('使用生物识别记住主密码'),
-                  ),
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: controller.busy ? null : _submit,
-                  icon: controller.busy
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.login),
-                  label: Text(_creating ? '创建密码库' : '解锁'),
-                ),
-                if (_biometricAvailable && _hasSecret && !_creating)
-                  TextButton.icon(
-                    onPressed: _biometricUnlock,
-                    icon: const Icon(Icons.fingerprint),
-                    label: const Text('生物识别解锁'),
-                  ),
-              ],
+              ),
             ),
           ),
         ),

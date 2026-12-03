@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../rust/api.dart' as api;
 import '../state.dart';
-import 'common.dart';
-import 'entry_editor.dart';
+import '../widgets/common.dart';
+import '../widgets/entry_editor.dart';
 
 class EntryDetailView extends StatefulWidget {
   final VaultController controller;
@@ -54,7 +54,7 @@ class _EntryDetailViewState extends State<EntryDetailView> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除条目'),
-        content: const Text('条目将被移入回收站，可以在 KeePass/KeePassXC 中恢复。'),
+        content: const Text('条目将被移入回收站，可以在 KeePass / KeePassXC 中恢复。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
@@ -74,143 +74,290 @@ class _EntryDetailViewState extends State<EntryDetailView> {
     final custom = entry.fields.where((f) {
       return !['Title', 'UserName', 'Password', 'URL', 'Notes'].contains(f.key);
     }).toList();
-    return Scaffold(
-      appBar: widget.embedded
-          ? null
-          : AppBar(
-              title: Text(fieldValue(entry, 'Title').isEmpty ? '条目详情' : fieldValue(entry, 'Title')),
-              actions: [
-                IconButton(tooltip: '编辑', icon: const Icon(Icons.edit), onPressed: _edit),
-                IconButton(tooltip: '删除', icon: const Icon(Icons.delete_outline), onPressed: _delete),
-              ],
+
+    final content = ListView(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      children: [
+        _HeaderCard(entry: entry, onEdit: _edit, onDelete: _delete),
+        if (totp != null) const SizedBox(height: 14),
+        if (totp != null) _TotpCard(code: totp.code, secondsLeft: totp.secondsLeft),
+        const SizedBox(height: 18),
+        _Section(
+          title: '凭据',
+          children: [
+            CopyableField(
+              label: '用户名',
+              value: fieldValue(entry, 'UserName'),
+              icon: Icons.person_outline_rounded,
             ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (widget.embedded)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    fieldValue(entry, 'Title'),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
-                IconButton(tooltip: '编辑', icon: const Icon(Icons.edit), onPressed: _edit),
-                IconButton(tooltip: '删除', icon: const Icon(Icons.delete_outline), onPressed: _delete),
-              ],
+            CopyableField(
+              label: '密码',
+              value: fieldValue(entry, 'Password'),
+              secret: true,
+              icon: Icons.password_rounded,
             ),
-          if (totp != null)
-            Card(
-              color: Theme.of(context).colorScheme.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    const Icon(Icons.timer),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('一次性验证码'),
-                        Text(
-                          totp.code,
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                fontFamily: 'monospace',
-                                fontWeight: FontWeight.bold,
-                              ),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    CircleAvatar(
-                      child: Text('${totp.secondsLeft}s'),
-                    ),
-                    IconButton(
-                      tooltip: '复制验证码',
-                      icon: const Icon(Icons.copy),
-                      onPressed: () {
-                      importClipboard(totp.code);
-                      },
-                    ),
-                  ],
+          ],
+        ),
+        _Section(
+          title: '位置',
+          children: [
+            CopyableField(
+              label: '网址',
+              value: fieldValue(entry, 'URL'),
+              icon: Icons.link_rounded,
+            ),
+          ],
+        ),
+        _Section(
+          title: '备注',
+          children: [
+            CopyableField(
+              label: '备注',
+              value: fieldValue(entry, 'Notes'),
+              multiline: true,
+              icon: Icons.notes_rounded,
+            ),
+          ],
+        ),
+        if (custom.isNotEmpty)
+          _Section(
+            title: '自定义字段',
+            children: [
+              for (final field in custom)
+                CopyableField(
+                  label: field.key,
+                  value: field.value,
+                  secret: field.protected,
+                  icon: field.protected ? Icons.lock_outline_rounded : Icons.data_object_rounded,
                 ),
+            ],
+          ),
+        if (entry.attachments.isNotEmpty)
+          _Section(
+            title: '附件',
+            children: [
+              for (final attachment in entry.attachments)
+                ListTile(
+                  leading: const Icon(Icons.attachment_rounded),
+                  title: Text(attachment.name),
+                  subtitle: Text('${attachment.size} 字节'),
+                  onTap: () async {
+                    try {
+                      final bytes = await api.getAttachment(
+                        id: widget.controller.activeId!,
+                        entryUuid: entry.uuid,
+                        name: attachment.name,
+                      );
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('${attachment.name}：已读取 ${bytes.length} 字节')),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                      }
+                    }
+                  },
+                ),
+            ],
+          ),
+        if (entry.historyCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 14, left: 4),
+            child: Text(
+              '历史版本 ${entry.historyCount} 个',
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-          CopyableField(
-            label: '用户名',
-            value: fieldValue(entry, 'UserName'),
-            icon: Icons.person,
           ),
-          CopyableField(
-            label: '密码',
-            value: fieldValue(entry, 'Password'),
-            secret: true,
-            icon: Icons.password,
+      ],
+    );
+
+    if (widget.embedded) return content;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(fieldValue(entry, 'Title').isEmpty ? '条目详情' : fieldValue(entry, 'Title')),
+        actions: [
+          IconButton(tooltip: '编辑', icon: const Icon(Icons.edit_outlined), onPressed: _edit),
+          IconButton(tooltip: '删除', icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
+        ],
+      ),
+      body: content,
+    );
+  }
+}
+
+class _HeaderCard extends StatelessWidget {
+  final api.EntryDetail entry;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _HeaderCard({required this.entry, required this.onEdit, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final title = fieldValue(entry, 'Title');
+    final username = fieldValue(entry, 'UserName');
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: scheme.primary,
+            child: Icon(Icons.key_rounded, color: scheme.onPrimary, size: 24),
           ),
-          CopyableField(
-            label: '网址',
-            value: fieldValue(entry, 'URL'),
-            icon: Icons.link,
-            onTap: () {
-              final url = fieldValue(entry, 'URL');
-              if (url.startsWith('http')) {
-                // Intentionally no auto-launch; copy is the safe default.
-                importClipboard(url);
-              }
-            },
-          ),
-          const SectionTitle('备注'),
-          CopyableField(
-            label: '备注',
-            value: fieldValue(entry, 'Notes'),
-            multiline: true,
-            icon: Icons.notes,
-          ),
-          if (custom.isNotEmpty) const SectionTitle('自定义字段'),
-          for (final field in custom)
-            CopyableField(
-              label: field.key,
-              value: field.value,
-              secret: field.protected,
-              icon: field.protected ? Icons.lock : Icons.data_object,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title.isEmpty ? '(无标题)' : title,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  username.isEmpty ? '未设置用户名' : username,
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+              ],
             ),
-          if (entry.attachments.isNotEmpty) const SectionTitle('附件'),
-          for (final attachment in entry.attachments)
-            ListTile(
-              leading: const Icon(Icons.attachment),
-              title: Text(attachment.name),
-              subtitle: Text('${attachment.size} 字节'),
-              onTap: () async {
-                try {
-                  final bytes = await api.getAttachment(
-                    id: widget.controller.activeId!,
-                    entryUuid: entry.uuid,
-                    name: attachment.name,
-                  );
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('${attachment.name}：已读取 ${bytes.length} 字节')),
-                    );
-                  }
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-                  }
-                }
-              },
+          ),
+          Tooltip(
+            message: '复制标题',
+            child: IconButton(
+              icon: const Icon(Icons.copy_all_outlined, size: 19),
+              onPressed: () => _copy(title),
             ),
-          if (entry.historyCount > 0)
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text('历史版本：${entry.historyCount}'),
+          ),
+          Tooltip(
+            message: '编辑条目',
+            child: IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 19),
+              onPressed: onEdit,
             ),
+          ),
+          Tooltip(
+            message: '删除条目',
+            child: IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, size: 19),
+              onPressed: onDelete,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _copy(String value) {
+    Clipboard.setData(ClipboardData(text: value));
+  }
+}
+
+class _TotpCard extends StatelessWidget {
+  final String code;
+  final int secondsLeft;
+
+  const _TotpCard({required this.code, required this.secondsLeft});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.secondary.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.timer_rounded, color: scheme.onSecondaryContainer),
+          const SizedBox(width: 14),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '一次性验证码',
+                style: TextStyle(fontSize: 11, color: scheme.onSecondaryContainer.withValues(alpha: 0.8)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                code,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2,
+                  color: scheme.onSecondaryContainer,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: scheme.surface.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text('${secondsLeft}s', style: TextStyle(fontSize: 12, color: scheme.onSurface)),
+          ),
+          IconButton(
+            tooltip: '复制验证码',
+            icon: const Icon(Icons.copy_rounded, size: 19),
+            onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+          ),
         ],
       ),
     );
   }
 }
 
-void importClipboard(String value) {
-  Clipboard.setData(ClipboardData(text: value));
+class _Section extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const _Section({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+            child: Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          ...children,
+        ],
+      ),
+    );
+  }
 }

@@ -19,24 +19,25 @@ class ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (message == null || message!.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      color: Theme.of(context).colorScheme.errorContainer,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      color: scheme.errorContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Row(
         children: [
-          Icon(Icons.error_outline, color: Theme.of(context).colorScheme.onErrorContainer),
+          Icon(Icons.error_outline_rounded, size: 18, color: scheme.onErrorContainer),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message!,
-              style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
+              style: TextStyle(fontSize: 12, color: scheme.onErrorContainer),
             ),
           ),
           if (onDismiss != null)
             IconButton(
-              icon: const Icon(Icons.close),
+              icon: const Icon(Icons.close_rounded, size: 17),
               onPressed: onDismiss,
-              color: Theme.of(context).colorScheme.onErrorContainer,
+              color: scheme.onErrorContainer,
             ),
         ],
       ),
@@ -58,7 +59,7 @@ class CopyableField extends StatefulWidget {
     required this.value,
     this.secret = false,
     this.multiline = false,
-    this.icon = Icons.text_fields,
+    this.icon = Icons.text_fields_rounded,
     this.onTap,
   });
 
@@ -67,7 +68,7 @@ class CopyableField extends StatefulWidget {
 }
 
 class _CopyableFieldState extends State<CopyableField> {
-  bool _visible = false;
+  late bool _visible;
 
   @override
   void initState() {
@@ -84,49 +85,88 @@ class _CopyableFieldState extends State<CopyableField> {
   void _copy() {
     Clipboard.setData(ClipboardData(text: widget.value));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已复制：${widget.label}'), duration: const Duration(seconds: 2)),
+      SnackBar(
+        content: Text('已复制：${widget.label}'),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final display = _visible || widget.value.isEmpty
         ? widget.value
         : '•' * (widget.value.length > 24 ? 24 : widget.value.length);
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-        leading: Icon(widget.icon, size: 20),
-        title: Text(
-          widget.label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            display,
-            maxLines: widget.multiline ? null : 1,
-            overflow: widget.multiline ? null : TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontFamily: _visible && widget.secret ? 'monospace' : null,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: widget.onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(widget.icon, size: 18, color: scheme.onSurfaceVariant),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.label,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                          color: scheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      SelectableText(
+                        display.isEmpty ? '—' : display,
+                        maxLines: widget.multiline ? null : 1,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: scheme.onSurface,
+                          fontFamily: _visible && widget.secret ? 'monospace' : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.secret)
+                  IconButton(
+                    tooltip: _visible ? '隐藏' : '显示',
+                    icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
+                    onPressed: () => setState(() => _visible = !_visible),
+                  ),
+                IconButton(
+                  tooltip: '复制',
+                  icon: const Icon(Icons.copy_outlined, size: 18),
+                  onPressed: _copy,
+                ),
+              ],
+            ),
           ),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.secret)
-              IconButton(
-                tooltip: _visible ? '隐藏' : '显示',
-                icon: Icon(_visible ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _visible = !_visible),
-              ),
-            IconButton(tooltip: '复制', icon: const Icon(Icons.copy), onPressed: _copy),
-          ],
-        ),
-        onTap: widget.onTap,
       ),
     );
   }

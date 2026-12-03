@@ -4,6 +4,7 @@ import '../platform/biometric.dart';
 import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
@@ -34,9 +35,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   Future<void> _newEntry() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EntryEditorPage(controller: widget.controller),
-      ),
+      MaterialPageRoute(builder: (_) => EntryEditorPage(controller: widget.controller)),
     );
   }
 
@@ -50,79 +49,192 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
     final selected = c.detail;
+
     return Scaffold(
       body: Column(
         children: [
           ErrorBanner(message: c.error, onDismiss: () => c.error = null),
-          Container(
-            height: 52,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.lock_outline),
-                const SizedBox(width: 10),
-                Text(
-                  c.vaults.isEmpty ? 'Gardecrin' : c.vaults.first.name,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(width: 24),
-                SizedBox(
-                  width: 360,
-                  child: TextField(
-                    controller: _search,
-                    decoration: const InputDecoration(
-                      hintText: '搜索标题、用户名、网址、标签…',
-                      prefixIcon: Icon(Icons.search),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                if (c.busy)
-                  const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                IconButton(tooltip: '保存', icon: const Icon(Icons.save), onPressed: c.save),
-                IconButton(tooltip: '设置', icon: const Icon(Icons.settings), onPressed: _settings),
-                IconButton(tooltip: '锁定', icon: const Icon(Icons.lock), onPressed: c.lock),
-              ],
-            ),
-          ),
+          _TopBar(controller: c, search: _search, onSettings: _settings),
+          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 240,
-                  child: _GroupPane(controller: c),
-                ),
-                VerticalDivider(width: 1),
-                SizedBox(
-                  width: 420,
-                  child: _EntryPane(controller: c, onNew: _newEntry),
-                ),
-                VerticalDivider(width: 1),
-                Expanded(
-                  child: selected == null
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.key, size: 72, color: Theme.of(context).disabledColor),
-                              const SizedBox(height: 8),
-                              Text('选择左侧条目查看详细信息', style: Theme.of(context).textTheme.titleMedium),
-                            ],
-                          ),
-                        )
-                      : EntryDetailView(controller: c, entry: selected, embedded: true),
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 1180;
+                final groupWidth = compact ? 210.0 : 252.0;
+                final listWidth = compact ? 340.0 : 420.0;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: groupWidth,
+                      child: _GroupPane(controller: c),
+                    ),
+                    Container(width: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                    SizedBox(
+                      width: listWidth,
+                      child: _EntryPane(controller: c, onNew: _newEntry),
+                    ),
+                    Container(width: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                    Expanded(
+                      child: selected == null
+                          ? const _EmptyDetail()
+                          : EntryDetailView(controller: c, entry: selected, embedded: true),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  final VaultController controller;
+  final TextEditingController search;
+  final VoidCallback onSettings;
+
+  const _TopBar({required this.controller, required this.search, required this.onSettings});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final vault = controller.vaults.isEmpty ? null : controller.vaults.first;
+    final meta = controller.meta;
+
+    return Container(
+      height: 72,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      color: scheme.surface,
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.lock_rounded, color: scheme.onPrimaryContainer, size: 21),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                vault?.name ?? 'Gardecrin',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  vault?.version ?? '',
+                  vault?.cipher ?? '',
+                  '${vault?.entryCount ?? 0} 个条目',
+                ].where((v) => v.isNotEmpty).join(' · '),
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+          const SizedBox(width: 32),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: TextField(
+                  controller: search,
+                  textAlignVertical: TextAlignVertical.center,
+                  decoration: InputDecoration(
+                    hintText: '搜索标题、用户名、网址、标签…',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: search.text.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: Text(
+                              '⌘ K',
+                              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                            ),
+                          )
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () => search.clear(),
+                          ),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 32),
+          if (controller.busy)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: scheme.primary),
+              ),
+            ),
+          _ActionButton(
+            icon: Icons.save_rounded,
+            tooltip: '保存到文件',
+            onPressed: controller.save,
+          ),
+          _ActionButton(
+            icon: Icons.settings_rounded,
+            tooltip: '设置',
+            onPressed: onSettings,
+          ),
+          Container(width: 1, height: 24, color: scheme.outlineVariant.withValues(alpha: 0.7)),
+          const SizedBox(width: 8),
+          _ActionButton(
+            icon: Icons.lock_rounded,
+            tooltip: '锁定密码库',
+            onPressed: controller.lock,
+            filled: true,
+          ),
+          if (meta != null && meta.generator.isNotEmpty) const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool filled;
+
+  const _ActionButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.filled = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: filled ? scheme.primaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: IconButton(
+            icon: Icon(icon, size: 20),
+            color: filled ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+            onPressed: onPressed,
+          ),
+        ),
       ),
     );
   }
@@ -135,40 +247,51 @@ class _GroupPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(18, 18, 10, 12),
           child: Row(
             children: [
-              Text('分组', style: Theme.of(context).textTheme.titleSmall),
+              Text(
+                '分组',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
               const Spacer(),
-              IconButton(
-                tooltip: '新建分组',
-                icon: const Icon(Icons.create_new_folder_outlined),
-                onPressed: () async {
-                  final name = await _askName(context, '新建分组');
-                  if (name != null) await controller.createGroup(name);
-                },
+              Tooltip(
+                message: '新建分组',
+                child: IconButton(
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 19),
+                  onPressed: () async {
+                    final name = await _askName(context, '新建分组');
+                    if (name != null) await controller.createGroup(name);
+                  },
+                ),
               ),
             ],
           ),
         ),
         Expanded(
-          child: ListView.builder(
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             itemCount: controller.groups.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 4),
             itemBuilder: (context, index) {
               final group = controller.groups[index];
               final selected = group.uuid == controller.selectedGroupUuid && controller.query.isEmpty;
-              return ListTile(
+              return _NavTile(
                 selected: selected,
-                leading: Icon(group.depth == 0 ? Icons.folder_special : Icons.folder_outlined),
-                title: Padding(
-                  padding: EdgeInsets.only(left: group.depth * 12.0),
-                  child: Text(group.name),
-                ),
-                trailing: Text('${group.entryCount}'),
+                icon: group.depth == 0 ? Icons.folder_special_rounded : Icons.folder_outlined,
+                label: group.name,
+                indent: group.depth * 14.0,
+                badge: '${group.entryCount}',
                 onTap: () {
                   controller.touch();
                   controller.selectGroup(group.uuid);
@@ -177,7 +300,90 @@ class _GroupPane extends StatelessWidget {
             },
           ),
         ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.timer_outlined, size: 16, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Text(
+                '自动锁定 · ${controller.autoLockDelay.inMinutes} 分钟',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+}
+
+class _NavTile extends StatelessWidget {
+  final bool selected;
+  final IconData icon;
+  final String label;
+  final double indent;
+  final String badge;
+  final VoidCallback onTap;
+
+  const _NavTile({
+    required this.selected,
+    required this.icon,
+    required this.label,
+    required this.indent,
+    required this.badge,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primaryContainer.withValues(alpha: 0.55) : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.only(left: 8 + indent, right: 10, top: 10, bottom: 10),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? scheme.onPrimaryContainer : scheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  badge,
+                  style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -190,59 +396,198 @@ class _EntryPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final title = controller.query.isEmpty ? '全部条目' : '搜索结果';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(18, 18, 14, 12),
           child: Row(
             children: [
-              Text(
-                controller.query.isEmpty ? '全部条目' : '搜索结果',
-                style: Theme.of(context).textTheme.titleSmall,
+              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.8),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${controller.rows.length}',
+                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                ),
               ),
               const Spacer(),
-              Text('${controller.rows.length}'),
               FilledButton.tonalIcon(
                 onPressed: onNew,
-                icon: const Icon(Icons.add),
+                icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('新建'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  minimumSize: const Size(0, 36),
+                ),
               ),
             ],
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            itemCount: controller.rows.length,
-            itemBuilder: (context, index) {
-              final row = controller.rows[index];
-              final selected = controller.detail?.uuid == row.uuid;
-              return ListTile(
-                selected: selected,
-                leading: const CircleAvatar(child: Icon(Icons.key, size: 18)),
-                title: Text(row.title.isEmpty ? '(无标题)' : row.title),
-                subtitle: Text(
-                  [row.username, row.url].where((v) => v.isNotEmpty).join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          child: controller.rows.isEmpty
+              ? _EmptyList(onNew: onNew)
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  itemCount: controller.rows.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 2),
+                  itemBuilder: (context, index) {
+                    final row = controller.rows[index];
+                    final selected = controller.detail?.uuid == row.uuid;
+                    return Material(
+                      color: selected ? scheme.primaryContainer.withValues(alpha: 0.5) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          controller.touch();
+                          controller.openEntry(row.uuid);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 18,
+                                backgroundColor: selected
+                                    ? scheme.primary
+                                    : scheme.surfaceContainerHighest,
+                                child: Text(
+                                  row.title.isEmpty ? '?' : row.title.substring(0, 1).toUpperCase(),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      row.title.isEmpty ? '(无标题)' : row.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      [row.username, row.url].where((v) => v.isNotEmpty).join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (row.hasTotp || row.expired) ...[
+                                const SizedBox(width: 6),
+                                if (row.hasTotp)
+                                  Icon(Icons.timer_rounded, size: 15, color: scheme.primary),
+                                if (row.expired)
+                                  Icon(Icons.event_busy_rounded, size: 15, color: scheme.error),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (row.hasTotp) const Icon(Icons.timer, size: 16),
-                    if (row.expired)
-                      const Icon(Icons.event_busy, color: Colors.red, size: 16),
-                  ],
-                ),
-                onTap: () {
-                  controller.touch();
-                  controller.openEntry(row.uuid);
-                },
-              );
-            },
-          ),
         ),
       ],
+    );
+  }
+}
+
+class _EmptyList extends StatelessWidget {
+  final VoidCallback onNew;
+
+  const _EmptyList({required this.onNew});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 240),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.inbox_outlined, size: 40, color: scheme.onSurfaceVariant.withValues(alpha: 0.6)),
+            const SizedBox(height: 12),
+            Text(
+              '这里还没有条目',
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '新建一个条目，或者换个关键词搜索',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant.withValues(alpha: 0.8)),
+            ),
+            const SizedBox(height: 16),
+            TextButton.icon(
+              onPressed: onNew,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('新建条目'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyDetail extends StatelessWidget {
+  const _EmptyDetail();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+              ),
+              child: Icon(Icons.key_rounded, size: 38, color: scheme.primary.withValues(alpha: 0.75)),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              '选择条目查看详情',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: scheme.onSurface),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '密码、用户名、网址和一次性验证码都会显示在这里。所有解密都在本机完成。',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, height: 1.5, color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -293,135 +638,227 @@ class _SettingsDialogState extends State<SettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
     return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: SizedBox(
         width: 560,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('设置', style: Theme.of(context).textTheme.headlineSmall),
-              const SectionTitle('自动锁定'),
-              DropdownButton<int>(
-                value: c.autoLockDelay.inMinutes,
-                items: const [
-                  DropdownMenuItem(value: 1, child: Text('1 分钟')),
-                  DropdownMenuItem(value: 5, child: Text('5 分钟')),
-                  DropdownMenuItem(value: 15, child: Text('15 分钟')),
-                  DropdownMenuItem(value: 30, child: Text('30 分钟')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => c.autoLockDelay = Duration(minutes: v));
-                },
-              ),
-              const SectionTitle('修改主密码'),
-              TextField(
-                controller: _password,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: '新主密码'),
-              ),
               Row(
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _keyfile,
-                      decoration: const InputDecoration(labelText: '密钥文件（可选）'),
-                    ),
-                  ),
+                  Icon(Icons.tune_rounded, color: scheme.primary),
+                  const SizedBox(width: 10),
+                  Text('设置', style: Theme.of(context).textTheme.headlineSmall),
+                  const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.attach_file),
-                    onPressed: () async {
-                      final path = await AppPaths.pickKeyfile();
-                      if (path != null) setState(() => _keyfile.text = path);
-                    },
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
-              FilledButton.tonal(
-                onPressed: () async {
-                  await c.changePassword(
-                    _password.text,
-                    _keyfile.text.trim().isEmpty ? null : _keyfile.text.trim(),
-                  );
-                  if (mounted) Navigator.pop(context);
-                },
-                child: const Text('应用并保存'),
-              ),
-              if (_available) ...[
-                const SectionTitle('生物识别'),
-                FilledButton.tonalIcon(
-                  onPressed: () async {
-                    final ok = await _biometric.authenticate('确认启用生物识别');
-                    if (ok) await _biometric.storeSecret(_password.text.isEmpty ? '' : _password.text);
-                  },
-                  icon: const Icon(Icons.fingerprint),
-                  label: const Text('为当前密码启用生物识别'),
+              const SizedBox(height: 8),
+              _SettingsSection(
+                title: '自动锁定',
+                icon: Icons.timer_outlined,
+                child: Wrap(
+                  spacing: 8,
+                  children: [1, 5, 15, 30].map((minutes) {
+                    final selected = c.autoLockDelay.inMinutes == minutes;
+                    return ChoiceChip(
+                      label: Text('$minutes 分钟'),
+                      selected: selected,
+                      onSelected: (_) => setState(() => c.autoLockDelay = Duration(minutes: minutes)),
+                    );
+                  }).toList(),
                 ),
-              ],
-              const SectionTitle('合并与导出'),
-              TextField(
-                controller: _mergePath,
-                decoration: InputDecoration(
-                  labelText: '要合并的 .kdbx 文件',
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.file_open),
-                    onPressed: () async {
-                      final path = await AppPaths.pickDatabase();
-                      if (path != null) setState(() => _mergePath.text = path);
-                    },
+              ),
+              _SettingsSection(
+                title: '修改主密码',
+                icon: Icons.password_rounded,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _password,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: '新主密码'),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _keyfile,
+                            decoration: const InputDecoration(labelText: '密钥文件（可选）'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: '选择密钥文件',
+                          icon: const Icon(Icons.attach_file_rounded),
+                          onPressed: () async {
+                            final path = await AppPaths.pickKeyfile();
+                            if (path != null) setState(() => _keyfile.text = path);
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.tonal(
+                        onPressed: () async {
+                          await c.changePassword(
+                            _password.text,
+                            _keyfile.text.trim().isEmpty ? null : _keyfile.text.trim(),
+                          );
+                          if (mounted) Navigator.pop(context);
+                        },
+                        child: const Text('应用并保存'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_available)
+                _SettingsSection(
+                  title: '生物识别',
+                  icon: Icons.fingerprint_rounded,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final ok = await _biometric.authenticate('确认启用生物识别');
+                        if (ok) await _biometric.storeSecret(_password.text);
+                      },
+                      icon: const Icon(Icons.fingerprint_rounded, size: 18),
+                      label: const Text('为当前密码启用生物识别'),
+                    ),
                   ),
                 ),
-              ),
-              TextField(
-                controller: _mergePassword,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: '待合并文件密码'),
-              ),
-              FilledButton.tonal(
-                onPressed: () async {
-                  final changes = await api.mergeDatabase(
-                    id: c.activeId!,
-                    path: _mergePath.text.trim(),
-                    password: _mergePassword.text,
-                  );
-                  await c.loadEntries();
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('合并完成：$changes 项变更')),
-                    );
-                  }
-                },
-                child: const Text('合并'),
-              ),
-              TextButton(
-                onPressed: () async {
-                  final csv = api.exportCsv(id: c.activeId!);
-                  if (mounted) {
-                    showDialog(
-                      context: context,
-                      builder: (_) => AlertDialog(
-                        title: const Text('CSV 导出'),
-                        content: SizedBox(
-                          width: 480,
-                          height: 320,
-                          child: SelectableText(csv),
+              _SettingsSection(
+                title: '合并与导出',
+                icon: Icons.merge_type_rounded,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _mergePath,
+                      decoration: InputDecoration(
+                        labelText: '要合并的 .kdbx 文件',
+                        suffixIcon: IconButton(
+                          icon: const Icon(Icons.file_open_rounded),
+                          onPressed: () async {
+                            final path = await AppPaths.pickDatabase();
+                            if (path != null) setState(() => _mergePath.text = path);
+                          },
                         ),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
-                        ],
                       ),
-                    );
-                  }
-                },
-                child: const Text('导出 CSV'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _mergePassword,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: '待合并文件密码'),
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.tonal(
+                        onPressed: () async {
+                          final changes = await api.mergeDatabase(
+                            id: c.activeId!,
+                            path: _mergePath.text.trim(),
+                            password: _mergePassword.text,
+                          );
+                          await c.loadEntries();
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('合并完成：$changes 项变更')),
+                            );
+                          }
+                        },
+                        child: const Text('合并'),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          final csv = api.exportCsv(id: c.activeId!);
+                          showDialog(
+                            context: context,
+                            builder: (_) => AlertDialog(
+                              title: const Text('CSV 导出'),
+                              content: SizedBox(
+                                width: 480,
+                                height: 320,
+                                child: SelectableText(csv),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('关闭'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.file_download_rounded, size: 18),
+                        label: const Text('导出 CSV'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+              const SizedBox(height: 8),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final Widget child;
+
+  const _SettingsSection({required this.title, required this.icon, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
       ),
     );
   }
