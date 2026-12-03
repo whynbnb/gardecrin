@@ -1,0 +1,266 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../platform/paths.dart';
+import '../rust/api.dart' as api;
+import '../state.dart';
+import '../widgets/common.dart';
+import '../widgets/entry_detail_view.dart';
+import '../widgets/entry_editor.dart';
+
+class MobileShell extends StatefulWidget {
+  final VaultController controller;
+
+  const MobileShell({super.key, required this.controller});
+
+  @override
+  State<MobileShell> createState() => _MobileShellState();
+}
+
+class _MobileShellState extends State<MobileShell> {
+  int _tab = 0;
+  final _search = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => widget.controller.search(_search.text));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openDetail(String uuid) async {
+    await widget.controller.openEntry(uuid);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => EntryDetailView(controller: widget.controller, entry: widget.controller.detail!),
+      ),
+    );
+  }
+
+  Future<void> _newEntry() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => EntryEditorPage(controller: widget.controller),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(c.vaults.isEmpty ? 'Gardecrin' : c.vaults.first.name),
+        actions: [
+          IconButton(tooltip: '保存', icon: const Icon(Icons.save), onPressed: c.save),
+          IconButton(tooltip: '锁定', icon: const Icon(Icons.lock), onPressed: c.lock),
+        ],
+      ),
+      body: Column(
+        children: [
+          ErrorBanner(message: c.error),
+          if (_tab == 0) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+              child: TextField(
+                controller: _search,
+                decoration: const InputDecoration(
+                  hintText: '搜索密码…',
+                  prefixIcon: Icon(Icons.search),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: c.groups.length + 1,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return FilterChip(
+                      label: const Text('全部'),
+                      selected: c.selectedGroupUuid == null,
+                      onSelected: (_) => c.selectGroup(null),
+                    );
+                  }
+                  final group = c.groups[index - 1];
+                  return FilterChip(
+                    label: Text(group.name),
+                    selected: c.selectedGroupUuid == group.uuid,
+                    onSelected: (_) => c.selectGroup(group.uuid),
+                  );
+                },
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: c.rows.length,
+                itemBuilder: (context, index) {
+                  final row = c.rows[index];
+                  return ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.key, size: 18)),
+                    title: Text(row.title.isEmpty ? '(无标题)' : row.title),
+                    subtitle: Text(row.username, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (row.hasTotp) const Icon(Icons.timer, size: 16),
+                        if (row.expired) const Icon(Icons.event_busy, color: Colors.red, size: 16),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                    onTap: () {
+                      c.touch();
+                      _openDetail(row.uuid);
+                    },
+                  );
+                },
+              ),
+            ),
+          ] else if (_tab == 1)
+            Expanded(
+              child: ListView.builder(
+                itemCount: c.groups.length,
+                itemBuilder: (context, index) {
+                  final group = c.groups[index];
+                  return ListTile(
+                    leading: Icon(group.depth == 0 ? Icons.folder_special : Icons.folder_outlined),
+                    title: Padding(
+                      padding: EdgeInsets.only(left: group.depth * 12.0),
+                      child: Text(group.name),
+                    ),
+                    trailing: Text('${group.entryCount}'),
+                    onTap: () {
+                      c.selectGroup(group.uuid);
+                      setState(() => _tab = 0);
+                    },
+                  );
+                },
+              ),
+            )
+          else
+            Expanded(child: _MobileSettings(controller: c)),
+        ],
+      ),
+      floatingActionButton: _tab == 0
+          ? FloatingActionButton(
+              onPressed: _newEntry,
+              child: const Icon(Icons.add),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.list), label: '条目'),
+          NavigationDestination(icon: Icon(Icons.folder), label: '分组'),
+          NavigationDestination(icon: Icon(Icons.settings), label: '设置'),
+        ],
+        onDestinationSelected: (index) => setState(() => _tab = index),
+      ),
+    );
+  }
+}
+
+class _MobileSettings extends StatelessWidget {
+  final VaultController controller;
+
+  const _MobileSettings({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.timer),
+            title: const Text('自动锁定'),
+            subtitle: Text('${c.autoLockDelay.inMinutes} 分钟'),
+            trailing: DropdownButton<int>(
+              value: c.autoLockDelay.inMinutes,
+              items: const [
+                DropdownMenuItem(value: 1, child: Text('1')),
+                DropdownMenuItem(value: 5, child: Text('5')),
+                DropdownMenuItem(value: 15, child: Text('15')),
+                DropdownMenuItem(value: 30, child: Text('30')),
+              ],
+              onChanged: (v) {
+                if (v != null) c.autoLockDelay = Duration(minutes: v);
+              },
+            ),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.file_download),
+            title: const Text('导出 CSV'),
+            onTap: () {
+              final csv = api.exportCsv(id: c.activeId!);
+              showDialog(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('CSV 导出'),
+                  content: SizedBox(height: 320, width: 320, child: SelectableText(csv)),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.merge_type),
+            title: const Text('合并其他密码库'),
+            onTap: () async {
+              final path = await AppPaths.pickDatabase();
+              if (path == null) return;
+              final passwordController = TextEditingController();
+              final password = await showDialog<String>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('待合并文件密码'),
+                  content: TextField(controller: passwordController, obscureText: true),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, passwordController.text),
+                      child: const Text('合并'),
+                    ),
+                  ],
+                ),
+              );
+              if (password == null) return;
+              final changes = await api.mergeDatabase(
+                id: c.activeId!,
+                path: path,
+                password: password,
+              );
+              await c.loadEntries();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('合并完成：$changes 项变更')),
+                );
+              }
+            },
+          ),
+        ),
+        const ListTile(
+          leading: Icon(Icons.info_outline),
+          title: Text('兼容 KDBX 3.1 / 4.x'),
+          subtitle: Text('数据仅在本机解密；Rust 负责全部密码学逻辑。'),
+        ),
+      ],
+    );
+  }
+}

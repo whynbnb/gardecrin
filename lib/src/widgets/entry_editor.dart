@@ -1,0 +1,221 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../rust/api.dart' as api;
+import '../state.dart';
+import 'generator.dart';
+
+class _EditableField {
+  String key;
+  String value;
+  bool protected;
+  late TextEditingController valueController;
+
+  _EditableField({required this.key, required this.value, required this.protected}) {
+    valueController = TextEditingController(text: value);
+  }
+
+  void dispose() => valueController.dispose();
+}
+
+class EntryEditorPage extends StatefulWidget {
+  final VaultController controller;
+  final api.EntryDetail? existing;
+
+  const EntryEditorPage({super.key, required this.controller, this.existing});
+
+  @override
+  State<EntryEditorPage> createState() => _EntryEditorPageState();
+}
+
+class _EntryEditorPageState extends State<EntryEditorPage> {
+  final _titleController = TextEditingController();
+  final _tagsController = TextEditingController();
+  final List<_EditableField> _fields = [];
+  int _iconId = 0;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    if (existing == null) {
+      for (final key in ['Title', 'UserName', 'Password', 'URL', 'Notes']) {
+        _fields.add(_EditableField(key: key, value: '', protected: key == 'Password'));
+      }
+      _iconId = 0;
+    } else {
+      _iconId = existing.iconId;
+      _tagsController.text = existing.tags;
+      for (final field in existing.fields) {
+        _fields.add(_EditableField(
+          key: field.key,
+          value: field.value,
+          protected: field.protected,
+        ));
+      }
+      _titleController.text = _value('Title');
+    }
+    for (final f in _fields) {
+      f.valueController.addListener(() => f.value = f.valueController.text);
+    }
+  }
+
+  String _value(String key) {
+    for (final f in _fields) {
+      if (f.key == key) return f.valueController.text;
+    }
+    return '';
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final detail = api.EntryDetail(
+        uuid: widget.existing?.uuid ?? '',
+        groupUuid: widget.existing?.groupUuid ?? '',
+        iconId: _iconId,
+        tags: _tagsController.text,
+        fields: _fields
+            .where((f) => f.key.trim().isNotEmpty)
+            .map((f) => api.FieldDto(key: f.key.trim(), value: f.value, protected: f.protected))
+            .toList(),
+        attachments: widget.existing?.attachments ?? const [],
+        created: widget.existing?.created ?? '',
+        modified: widget.existing?.modified ?? '',
+        historyCount: widget.existing?.historyCount ?? 0,
+        hasTotp: widget.existing?.hasTotp ?? false,
+      );
+      await widget.controller.upsertEntry(detail);
+      if (mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openGenerator(int index) async {
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => GeneratorSheet(onGenerate: (value) => value),
+    );
+    if (result != null && mounted) {
+      setState(() => _fields[index].valueController.text = result);
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _tagsController.dispose();
+    for (final f in _fields) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.existing == null ? '新建条目' : '编辑条目'),
+        actions: [
+          IconButton(
+            tooltip: '保存',
+            icon: _saving
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save),
+            onPressed: _saving ? null : _save,
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _titleController,
+            decoration: const InputDecoration(labelText: '标题', prefixIcon: Icon(Icons.title)),
+            onChanged: (value) {
+              final index = _fields.indexWhere((f) => f.key == 'Title');
+              if (index >= 0) _fields[index].value = value;
+            },
+          ),
+          TextField(
+            controller: _tagsController,
+            decoration: const InputDecoration(labelText: '标签（以逗号分隔）', prefixIcon: Icon(Icons.label)),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < _fields.length; i++) _fieldTile(i),
+          TextButton.icon(
+            onPressed: () {
+              setState(() {
+                _fields.add(_EditableField(key: '', value: '', protected: false));
+              });
+            },
+            icon: const Icon(Icons.add),
+            label: const Text('添加自定义字段'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fieldTile(int index) {
+    final field = _fields[index];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 130,
+              child: TextField(
+                controller: TextEditingController(text: field.key),
+                decoration: const InputDecoration(labelText: '字段名', isDense: true),
+                onChanged: (v) => field.key = v,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: field.valueController,
+                maxLines: field.key == 'Notes' ? 4 : 1,
+                obscureText: false,
+                decoration: InputDecoration(
+                  labelText: '值',
+                  isDense: true,
+                  suffixIcon: field.key == 'Password'
+                      ? IconButton(
+                          tooltip: '生成密码',
+                          icon: const Icon(Icons.casino),
+                          onPressed: () => _openGenerator(index),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: field.protected ? '已保护' : '保护此字段',
+              icon: Icon(field.protected ? Icons.lock : Icons.lock_outline),
+              color: field.protected ? Theme.of(context).colorScheme.primary : null,
+              onPressed: () => setState(() => field.protected = !field.protected),
+            ),
+            IconButton(
+              tooltip: '删除字段',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () {
+                setState(() {
+                  field.dispose();
+                  _fields.removeAt(index);
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

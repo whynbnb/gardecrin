@@ -1,0 +1,228 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'rust/api.dart' as api;
+
+/// Holds all UI state. Every mutation is delegated to Rust; this class only
+/// keeps the latest DTOs and notifies Flutter widgets.
+class VaultController extends ChangeNotifier {
+  List<api.VaultInfo> vaults = [];
+  List<api.GroupNode> groups = [];
+  List<api.EntryRow> rows = [];
+  String query = '';
+  String? activeId;
+  String? selectedGroupUuid;
+  api.EntryDetail? detail;
+  api.TotpDto? totp;
+  api.MetaInfo? meta;
+  String? error;
+  bool busy = false;
+
+  Timer? _autoLockTimer;
+  DateTime _lastActivity = DateTime.now();
+  Duration autoLockDelay = const Duration(minutes: 5);
+  VoidCallback? onLocked;
+
+  bool get isUnlocked => activeId != null;
+
+  Future<void> refreshVaults() async {
+    vaults = api.listDatabases();
+    notifyListeners();
+  }
+
+  Future<void> open(String path, String password, String? keyfilePath) async {
+    await _run(() async {
+      final info = await api.openDatabase(
+        req: api.OpenRequest(path: path, password: password, keyfilePath: keyfilePath),
+      );
+      activeId = info.id;
+      vaults = api.listDatabases();
+      await _loadWorkspace();
+    });
+  }
+
+  Future<void> create({
+    required String path,
+    required String password,
+    required String name,
+    String? keyfilePath,
+    String kdf = 'Argon2id',
+    String cipher = 'AES-256-CBC',
+    int memoryMb = 64,
+    int iterations = 2,
+  }) async {
+    await _run(() async {
+      final info = await api.createDatabase(
+        req: api.CreateRequest(
+          path: path,
+          password: password,
+          keyfilePath: keyfilePath,
+          name: name,
+          kdf: kdf,
+          cipher: cipher,
+          memoryMb: BigInt.from(memoryMb),
+          iterations: BigInt.from(iterations),
+        ),
+      );
+      activeId = info.id;
+      vaults = api.listDatabases();
+      await _loadWorkspace();
+    });
+  }
+
+  Future<void> _loadWorkspace() async {
+    if (activeId == null) return;
+    groups = api.listGroups(id: activeId!);
+    meta = api.getMeta(id: activeId!);
+    if (selectedGroupUuid == null && groups.isNotEmpty) {
+      selectedGroupUuid = groups.first.uuid;
+    }
+    await loadEntries();
+    _startAutoLock();
+    notifyListeners();
+  }
+
+  Future<void> loadEntries() async {
+    if (activeId == null) return;
+    rows = api.listEntries(id: activeId!, groupUuid: selectedGroupUuid, query: query);
+    notifyListeners();
+  }
+
+  Future<void> selectGroup(String? uuid) async {
+    selectedGroupUuid = uuid;
+    detail = null;
+    totp = null;
+    await loadEntries();
+  }
+
+  Future<void> search(String value) async {
+    query = value;
+    await loadEntries();
+  }
+
+  Future<void> openEntry(String uuid) async {
+    if (activeId == null) return;
+    detail = api.getEntry(id: activeId!, uuid: uuid);
+    _refreshTotp();
+    notifyListeners();
+  }
+
+  void _refreshTotp() {
+    final d = detail;
+    if (activeId == null || d == null || !d.hasTotp) {
+      totp = null;
+      return;
+    }
+    try {
+      totp = api.getTotp(id: activeId!, uuid: d.uuid);
+    } catch (_) {
+      totp = null;
+    }
+  }
+
+  void tickTotp() {
+    if (detail?.hasTotp ?? false) {
+      _refreshTotp();
+      notifyListeners();
+    }
+  }
+
+  Future<void> save() async {
+    await _run(() async {
+      await api.saveDatabase(id: activeId!);
+    });
+  }
+
+  Future<void> changePassword(String password, String? keyfilePath) async {
+    await _run(() async {
+      await api.changePassword(id: activeId!, password: password, keyfilePath: keyfilePath);
+    });
+  }
+
+  Future<void> upsertEntry(api.EntryDetail entry, {String? groupUuid}) async {
+    await _run(() async {
+      if (entry.uuid.isEmpty) {
+        await api.createEntry(
+          id: activeId!,
+          groupUuid: groupUuid ?? selectedGroupUuid ?? groups.first.uuid,
+          detail: entry,
+        );
+      } else {
+        await api.updateEntry(id: activeId!, detail: entry);
+      }
+      await loadEntries();
+      if (entry.uuid.isNotEmpty) await openEntry(entry.uuid);
+    });
+  }
+
+  Future<void> createGroup(String name) async {
+    await _run(() async {
+      await api.createGroup(
+        id: activeId!,
+        parentUuid: selectedGroupUuid ?? groups.first.uuid,
+        name: name,
+      );
+      groups = api.listGroups(id: activeId!);
+      notifyListeners();
+    });
+  }
+
+  Future<void> deleteEntry(String uuid, {bool recycle = true}) async {
+    await _run(() async {
+      await api.deleteEntry(id: activeId!, uuid: uuid, recycle: recycle);
+      detail = null;
+      await loadEntries();
+    });
+  }
+
+  Future<void> lock() async {
+    _autoLockTimer?.cancel();
+    api.closeAllDatabases();
+    activeId = null;
+    groups = [];
+    rows = [];
+    detail = null;
+    totp = null;
+    meta = null;
+    selectedGroupUuid = null;
+    query = '';
+    error = null;
+    notifyListeners();
+    onLocked?.call();
+  }
+
+  void touch() {
+    _lastActivity = DateTime.now();
+  }
+
+  void _startAutoLock() {
+    _autoLockTimer?.cancel();
+    _autoLockTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (activeId == null) return;
+      if (DateTime.now().difference(_lastActivity) >= autoLockDelay) {
+        lock();
+      }
+    });
+  }
+
+  Future<void> _run(Future<void> Function() body) async {
+    touch();
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      await body();
+    } catch (e) {
+      error = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoLockTimer?.cancel();
+    super.dispose();
+  }
+}

@@ -1,0 +1,648 @@
+use std::path::Path;
+use std::sync::MutexGuard;
+
+use crate::core::crypto::{self, OuterCipher};
+use crate::core::format;
+use crate::core::generator;
+use crate::core::keyfile;
+use crate::core::model::*;
+use crate::core::totp;
+use crate::core::vault::{self, Vault, VaultManager};
+
+#[derive(Clone, Debug)]
+pub struct OpenRequest {
+    pub path: String,
+    pub password: String,
+    pub keyfile_path: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct CreateRequest {
+    pub path: String,
+    pub password: String,
+    pub keyfile_path: Option<String>,
+    pub name: String,
+    pub kdf: String,
+    pub cipher: String,
+    pub memory_mb: u64,
+    pub iterations: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct VaultInfo {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub version: String,
+    pub cipher: String,
+    pub kdf: String,
+    pub entry_count: i32,
+    pub dirty: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct GroupNode {
+    pub uuid: String,
+    pub name: String,
+    pub icon_id: i32,
+    pub depth: i32,
+    pub entry_count: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct EntryRow {
+    pub uuid: String,
+    pub group_uuid: String,
+    pub group_path: String,
+    pub title: String,
+    pub username: String,
+    pub url: String,
+    pub tags: String,
+    pub icon_id: i32,
+    pub has_totp: bool,
+    pub expired: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct FieldDto {
+    pub key: String,
+    pub value: String,
+    pub protected: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct AttachmentDto {
+    pub name: String,
+    pub size: i32,
+    pub has_data: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct EntryDetail {
+    pub uuid: String,
+    pub group_uuid: String,
+    pub icon_id: i32,
+    pub tags: String,
+    pub fields: Vec<FieldDto>,
+    pub attachments: Vec<AttachmentDto>,
+    pub created: String,
+    pub modified: String,
+    pub history_count: i32,
+    pub has_totp: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct TotpDto {
+    pub code: String,
+    pub seconds_left: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct MetaInfo {
+    pub name: String,
+    pub description: String,
+    pub default_user_name: String,
+    pub generator: String,
+    pub recycle_bin_enabled: bool,
+    pub history_max_items: i32,
+    pub history_max_size: i64,
+}
+
+#[derive(Clone, Debug)]
+pub struct StrengthDto {
+    pub score: i32,
+    pub label: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct GeneratorRequest {
+    pub length: i32,
+    pub lower: bool,
+    pub upper: bool,
+    pub digits: bool,
+    pub symbols: bool,
+    pub ambiguous: bool,
+    pub words: i32,
+    pub separator: String,
+    pub capitalization: String,
+}
+
+impl From<GeneratorRequest> for generator::GeneratorSpec {
+    fn from(value: GeneratorRequest) -> Self {
+        Self {
+            length: value.length.max(4) as usize,
+            lower: value.lower,
+            upper: value.upper,
+            digits: value.digits,
+            symbols: value.symbols,
+            ambiguous: value.ambiguous,
+            words: value.words.max(2) as usize,
+            separator: value.separator,
+            capitalization: value.capitalization,
+        }
+    }
+}
+
+#[flutter_rust_bridge::frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn supported_kdfs() -> Vec<String> {
+    vec!["Argon2id".into(), "Argon2d".into(), "AES-KDF".into()]
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn supported_ciphers() -> Vec<String> {
+    vec!["AES-256-CBC".into(), "ChaCha20".into(), "Twofish-256-CBC".into()]
+}
+
+fn info(vault: &Vault) -> VaultInfo {
+    VaultInfo {
+        id: vault.id.clone(),
+        name: vault.database.meta.database_name.clone(),
+        path: vault.path.to_string_lossy().into_owned(),
+        version: format!("{}.{}", vault.database.version_major, vault.database.version_minor),
+        cipher: vault.database.cipher.name().into(),
+        kdf: vault.database.kdf.name().into(),
+        entry_count: vault.database.root.entry_count() as i32,
+        dirty: vault.dirty,
+    }
+}
+
+pub fn open_database(req: OpenRequest) -> Result<VaultInfo, String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let keyfile = req.keyfile_path.as_deref().map(Path::new);
+    let id = guard.open(Path::new(&req.path), &req.password, keyfile)?;
+    Ok(info(guard.get(&id)?))
+}
+
+pub fn create_database(req: CreateRequest) -> Result<VaultInfo, String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let cipher = match req.cipher.as_str() {
+        "ChaCha20" => "chacha20",
+        "Twofish-256-CBC" => "twofish",
+        _ => "aes",
+    };
+    let kdf = match req.kdf.as_str() {
+        "AES-KDF" => "aes",
+        "Argon2d" => "argon2d",
+        _ => "argon2id",
+    };
+    let id = guard.create(
+        Path::new(&req.path),
+        &req.password,
+        req.keyfile_path.as_deref().map(Path::new),
+        &req.name,
+        kdf,
+        cipher,
+        req.memory_mb,
+        req.iterations,
+    )?;
+    Ok(info(guard.get(&id)?))
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_databases() -> Vec<VaultInfo> {
+    let guard = match vault::manager().lock() {
+        Ok(g) => g,
+        Err(_) => return Vec::new(),
+    };
+    guard.values().map(info).collect()
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn close_database(id: String) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    guard.remove(&id).ok_or_else(|| "session not found".to_string())?;
+    Ok(())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn close_all_databases() {
+    if let Ok(mut guard) = vault::manager().lock() {
+        guard.clear_all();
+    }
+}
+
+pub fn save_database(id: String, path: Option<String>) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    guard.save(&id, path.as_deref().map(Path::new))
+}
+
+pub fn change_password(id: String, password: String, keyfile_path: Option<String>) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    guard.change_password(&id, &password, keyfile_path.as_deref().map(Path::new))
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_groups(id: String) -> Result<Vec<GroupNode>, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    Ok(vault::collect_groups(&vault.database)
+        .into_iter()
+        .map(|(uuid, name, depth, count)| GroupNode {
+            uuid,
+            name,
+            icon_id: 48,
+            depth: depth as i32,
+            entry_count: count as i32,
+        })
+        .collect())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_entries(id: String, group_uuid: Option<String>, query: String) -> Result<Vec<EntryRow>, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let filter = group_uuid.as_deref().and_then(vault::parse_uuid);
+    let mut rows: Vec<EntryRow> = vault::find_entries(&vault.database, filter.as_ref(), &query)
+        .into_iter()
+        .map(|(group, entry)| {
+            let fields: Vec<(String, String)> = entry
+                .fields
+                .iter()
+                .map(|(k, v)| (k.clone(), v.text.clone()))
+                .collect();
+            EntryRow {
+                uuid: vault::uuid_string(&entry.uuid),
+                group_uuid: vault::uuid_string(&group.uuid),
+                group_path: vault::group_path(&vault.database, &group.uuid),
+                title: entry.title().to_string(),
+                username: entry.username().to_string(),
+                url: entry.get("URL").to_string(),
+                tags: entry.tags.clone(),
+                icon_id: entry.icon_id as i32,
+                has_totp: totp::config_for_fields(&fields).is_some(),
+                expired: is_expired(&entry.times),
+            }
+        })
+        .collect();
+    rows.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+    Ok(rows)
+}
+
+fn is_expired(times: &Times) -> bool {
+    if times.expires != "True" || times.expiry.is_empty() {
+        return false;
+    }
+    chrono::DateTime::parse_from_rfc3339(&times.expiry)
+        .map(|dt| dt < chrono::Utc::now())
+        .unwrap_or(false)
+}
+
+fn entry_detail(db: &Database, group_uuid: &[u8; 16], entry: &Entry) -> EntryDetail {
+    let fields: Vec<(String, String)> = entry
+        .fields
+        .iter()
+        .map(|(k, v)| (k.clone(), v.text.clone()))
+        .collect();
+    EntryDetail {
+        uuid: vault::uuid_string(&entry.uuid),
+        group_uuid: vault::uuid_string(group_uuid),
+        icon_id: entry.icon_id as i32,
+        tags: entry.tags.clone(),
+        fields: entry
+            .fields
+            .iter()
+            .map(|(k, v)| FieldDto { key: k.clone(), value: v.text.clone(), protected: v.protected })
+            .collect(),
+        attachments: entry
+            .attachments
+            .iter()
+            .map(|a| AttachmentDto {
+                name: a.name.clone(),
+                size: a.data.len() as i32,
+                has_data: !a.data.is_empty() || a.reference != usize::MAX,
+            })
+            .collect(),
+        created: entry.times.created.clone(),
+        modified: entry.times.modified.clone(),
+        history_count: entry.history.len() as i32,
+        has_totp: totp::config_for_fields(&fields).is_some(),
+    }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn get_entry(id: String, uuid: String) -> Result<EntryDetail, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    fn find<'a>(group: &'a Group, target: &[u8; 16]) -> Option<(&'a Group, &'a Entry)> {
+        for e in &group.entries {
+            if &e.uuid == target { return Some((group, e)); }
+        }
+        for g in &group.groups {
+            if let Some(found) = find(g, target) { return Some(found); }
+        }
+        None
+    }
+    let (group, entry) = find(&vault.database.root, &target).ok_or("entry not found")?;
+    Ok(entry_detail(&vault.database, &group.uuid, entry))
+}
+
+fn apply_detail(entry: &mut Entry, detail: &EntryDetail) {
+    let old_fields = std::mem::take(&mut entry.fields);
+    for field in &detail.fields {
+        let protected = old_fields
+            .iter()
+            .find(|(k, _)| k == &field.key)
+            .map(|(_, v)| v.protected)
+            .unwrap_or(field.protected);
+        entry.fields.push((field.key.clone(), Value { text: field.value.clone(), protected }));
+    }
+    entry.icon_id = detail.icon_id as u32;
+    entry.tags = detail.tags.clone();
+    entry.times.touch();
+}
+
+pub fn create_entry(id: String, group_uuid: String, detail: EntryDetail) -> Result<String, String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let uuid = {
+        let vault = guard.get_mut(&id)?;
+        let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+        let group = vault.database.root.find_group_mut(&target).ok_or("group not found")?;
+        let mut entry = Entry::new();
+        apply_detail(&mut entry, &detail);
+        let uuid = vault::uuid_string(&entry.uuid);
+        group.entries.push(entry);
+        vault.dirty = true;
+        uuid
+    };
+    Ok(uuid)
+}
+
+pub fn update_entry(id: String, detail: EntryDetail) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&detail.uuid).ok_or("invalid entry uuid")?;
+    let old = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?.clone();
+    let entry = vault.database.root.find_entry_mut(&target).unwrap();
+    apply_detail(entry, &detail);
+    let mut history = std::mem::take(&mut entry.history);
+    history.push(old);
+    let limit = vault.database.meta.history_max_items as usize;
+    if history.len() > limit { history.drain(0..history.len() - limit); }
+    entry.history = history;
+    vault.dirty = true;
+    Ok(())
+}
+
+pub fn delete_entry(id: String, uuid: String, recycle: bool) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    let removed = vault.database.root.remove_entry(&target).ok_or("entry not found")?;
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    vault.database.deleted_objects.push((target, now.clone()));
+    if recycle {
+        if let Some(bin_uuid) = vault.database.recycle_bin_uuid() {
+            if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {
+                bin.entries.push(removed);
+            }
+        }
+    }
+    vault.dirty = true;
+    Ok(())
+}
+
+pub fn move_entry(id: String, uuid: String, group_uuid: String) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    let destination = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    let entry = vault.database.root.remove_entry(&target).ok_or("entry not found")?;
+    let group = vault.database.root.find_group_mut(&destination).ok_or("group not found")?;
+    group.entries.push(entry);
+    vault.dirty = true;
+    Ok(())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn get_entry_history(id: String, uuid: String) -> Result<Vec<EntryDetail>, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    fn find<'a>(group: &'a Group, target: &[u8; 16]) -> Option<&'a Entry> {
+        for e in &group.entries { if &e.uuid == target { return Some(e); } }
+        for g in &group.groups { if let Some(f) = find(g, target) { return Some(f); } }
+        None
+    }
+    let entry = find(&vault.database.root, &target).ok_or("entry not found")?;
+    Ok(entry
+        .history
+        .iter()
+        .map(|h| entry_detail(&vault.database, &vault.database.root.uuid, h))
+        .collect())
+}
+
+pub fn restore_history(id: String, uuid: String, index: i32) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
+    let index = index as usize;
+    let snapshot = entry.history.get(index).cloned().ok_or("history entry not found")?;
+    let history = std::mem::take(&mut entry.history);
+    *entry = snapshot;
+    entry.history = history;
+    vault.dirty = true;
+    Ok(())
+}
+
+pub fn create_group(id: String, parent_uuid: String, name: String) -> Result<String, String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let uuid = {
+        let vault = guard.get_mut(&id)?;
+        let target = vault::parse_uuid(&parent_uuid).ok_or("invalid group uuid")?;
+        let mut group = Group::new(name);
+        group.icon_id = 48;
+        let uuid = vault::uuid_string(&group.uuid);
+        vault.database.root.find_group_mut(&target).ok_or("group not found")?.groups.push(group);
+        vault.dirty = true;
+        uuid
+    };
+    Ok(uuid)
+}
+
+pub fn rename_group(id: String, group_uuid: String, name: String) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    let group = vault.database.root.find_group_mut(&target).ok_or("group not found")?;
+    group.name = name;
+    group.times.touch();
+    vault.dirty = true;
+    Ok(())
+}
+
+pub fn delete_group(id: String, group_uuid: String) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    let removed = vault.database.root.remove_group(&target).ok_or("group not found")?;
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    vault.database.deleted_objects.push((target, now));
+    if let Some(bin_uuid) = vault.database.recycle_bin_uuid() {
+        if bin_uuid != target {
+            if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {
+                bin.groups.push(removed);
+            }
+        }
+    }
+    vault.dirty = true;
+    Ok(())
+}
+
+pub fn set_attachment(id: String, entry_uuid: String, name: String, data: Vec<u8>) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&entry_uuid).ok_or("invalid entry uuid")?;
+    let is_kdbx4 = vault.database.is_kdbx4();
+    let reference = if is_kdbx4 { vault.database.attachments.len() } else { usize::MAX };
+    if is_kdbx4 {
+        vault.database.attachments.push(data.clone());
+    }
+    let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
+    entry.attachments.push(Attachment { name, reference, data });
+    vault.dirty = true;
+    Ok(())
+}
+
+pub fn get_attachment(id: String, entry_uuid: String, name: String) -> Result<Vec<u8>, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let target = vault::parse_uuid(&entry_uuid).ok_or("invalid entry uuid")?;
+    fn find<'a>(group: &'a Group, target: &[u8; 16]) -> Option<&'a Entry> {
+        for e in &group.entries { if &e.uuid == target { return Some(e); } }
+        for g in &group.groups { if let Some(f) = find(g, target) { return Some(f); } }
+        None
+    }
+    let entry = find(&vault.database.root, &target).ok_or("entry not found")?;
+    entry
+        .attachments
+        .iter()
+        .find(|a| a.name == name)
+        .map(|a| a.data.clone())
+        .ok_or_else(|| "attachment not found".into())
+}
+
+pub fn delete_attachment(id: String, entry_uuid: String, name: String) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&entry_uuid).ok_or("invalid entry uuid")?;
+    let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
+    let pos = entry.attachments.iter().position(|a| a.name == name).ok_or("attachment not found")?;
+    entry.attachments.remove(pos);
+    vault.dirty = true;
+    Ok(())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn generate_password(req: GeneratorRequest) -> String {
+    generator::password(&req.into())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn generate_passphrase(req: GeneratorRequest) -> String {
+    generator::passphrase(&req.into())
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn password_strength(text: String) -> StrengthDto {
+    let (score, label) = generator::strength(&text);
+    StrengthDto { score: score as i32, label }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn new_uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn get_totp(id: String, uuid: String) -> Result<TotpDto, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    fn find<'a>(group: &'a Group, target: &[u8; 16]) -> Option<&'a Entry> {
+        for e in &group.entries { if &e.uuid == target { return Some(e); } }
+        for g in &group.groups { if let Some(f) = find(g, target) { return Some(f); } }
+        None
+    }
+    let entry = find(&vault.database.root, &target).ok_or("entry not found")?;
+    let fields: Vec<(String, String)> = entry.fields.iter().map(|(k, v)| (k.clone(), v.text.clone())).collect();
+    let config = totp::config_for_fields(&fields).ok_or("no TOTP configuration found")?;
+    let now = chrono::Utc::now().timestamp().max(0) as u64;
+    Ok(TotpDto {
+        code: totp::totp(&config, now),
+        seconds_left: totp::remaining(&config, now) as i32,
+    })
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn get_meta(id: String) -> Result<MetaInfo, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    Ok(MetaInfo {
+        name: vault.database.meta.database_name.clone(),
+        description: vault.database.meta.database_description.clone(),
+        default_user_name: vault.database.meta.default_user_name.clone(),
+        generator: vault.database.meta.generator.clone(),
+        recycle_bin_enabled: vault.database.meta.recycle_bin_enabled,
+        history_max_items: vault.database.meta.history_max_items as i32,
+        history_max_size: vault.database.meta.history_max_size as i64,
+    })
+}
+
+pub fn merge_database(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<i32, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("read database: {e}"))?;
+    let keyfile = keyfile_path.as_deref().map(Path::new).map(keyfile::read_keyfile).transpose()?;
+    let source = format::open(&bytes, &password, keyfile)?;
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let changes = vault::merge(&mut vault.database, &source);
+    vault.dirty = true;
+    Ok(changes as i32)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn export_csv(id: String) -> Result<String, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let mut out = String::from("Group,Title,UserName,Password,URL,Notes\n");
+    for (group, entry) in vault::find_entries(&vault.database, None, "") {
+        let row = [
+            group.name.clone(),
+            entry.title().to_string(),
+            entry.username().to_string(),
+            entry.get("Password").to_string(),
+            entry.get("URL").to_string(),
+            entry.get("Notes").to_string(),
+        ];
+        out.push_str(&row.iter().map(|v| format!("\"{}\"", v.replace('"', "\"\""))).collect::<Vec<_>>().join(","));
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+pub fn verify_database(path: String, password: String, keyfile_path: Option<String>) -> Result<bool, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("read database: {e}"))?;
+    let keyfile = keyfile_path.as_deref().map(Path::new).map(keyfile::read_keyfile).transpose()?;
+    Ok(format::verify_key(&bytes, &password, keyfile))
+}
+
+pub fn create_keyfile(path: String) -> Result<String, String> {
+    let content = keyfile::generate_keyfile_xml();
+    std::fs::write(&path, content).map_err(|e| format!("write key file: {e}"))?;
+    Ok(path)
+}
+
+#[allow(dead_code)]
+fn _unused_cipher(c: OuterCipher) -> &'static str { c.name() }
+
+#[allow(dead_code)]
+fn _unused_crypto() -> [u8; 32] { crypto::random_bytes(32).try_into().unwrap() }
+
+#[allow(dead_code)]
+fn _unused_guard(_g: MutexGuard<'_, VaultManager>) {}

@@ -1,0 +1,312 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+
+use crate::core::crypto::{OuterCipher, KDF_ARGON2ID, KDF_AES};
+use crate::core::format;
+use crate::core::keyfile;
+use crate::core::model::*;
+
+pub struct Vault {
+    pub id: String,
+    pub path: PathBuf,
+    pub database: Database,
+    pub keyfile: Option<Vec<u8>>,
+    pub password: String,
+    pub dirty: bool,
+}
+
+#[derive(Default)]
+pub struct VaultManager {
+    vaults: HashMap<String, Vault>,
+    counter: u64,
+}
+
+static MANAGER: OnceLock<Mutex<VaultManager>> = OnceLock::new();
+
+pub fn manager() -> &'static Mutex<VaultManager> {
+    MANAGER.get_or_init(|| Mutex::new(VaultManager::default()))
+}
+
+impl VaultManager {
+    fn next_id(&mut self) -> String {
+        self.counter += 1;
+        format!("vault-{}", self.counter)
+    }
+
+    pub fn get(&self, id: &str) -> Result<&Vault, String> {
+        self.vaults.get(id).ok_or_else(|| "database session not found".into())
+    }
+
+    pub fn get_mut(&mut self, id: &str) -> Result<&mut Vault, String> {
+        self.vaults.get_mut(id).ok_or_else(|| "database session not found".into())
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &Vault> {
+        self.vaults.values()
+    }
+
+    pub fn insert(&mut self, vault: Vault) -> String {
+        let id = self.next_id();
+        self.vaults.insert(id.clone(), vault);
+        id
+    }
+
+    pub fn remove(&mut self, id: &str) -> Option<Vault> {
+        self.vaults.remove(id)
+    }
+
+    pub fn clear_all(&mut self) {
+        self.vaults.clear();
+    }
+
+    pub fn paths(&self) -> Vec<String> {
+        self.vaults.values().map(|v| v.path.to_string_lossy().into_owned()).collect()
+    }
+
+    pub fn open(&mut self, path: &Path, password: &str, keyfile_path: Option<&Path>) -> Result<String, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("read database: {e}"))?;
+        let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        let database = format::open(&bytes, password, keyfile.clone())?;
+        let id = self.insert(Vault {
+            id: String::new(),
+            path: path.to_path_buf(),
+            database,
+            keyfile,
+            password: password.to_string(),
+            dirty: false,
+        });
+        Ok(id)
+    }
+
+    pub fn create(
+        &mut self,
+        path: &Path,
+        password: &str,
+        keyfile_path: Option<&Path>,
+        name: &str,
+        kdf_name: &str,
+        cipher_name: &str,
+        memory_mb: u64,
+        iterations: u64,
+    ) -> Result<String, String> {
+        let kdf = if kdf_name.eq_ignore_ascii_case("argon2id") {
+            Kdf::Argon2id {
+                salt: crate::core::crypto::random_bytes(32),
+                memory: memory_mb.saturating_mul(1024 * 1024),
+                iterations,
+                parallelism: 2,
+                version: 0x13,
+            }
+        } else if kdf_name.eq_ignore_ascii_case("argon2d") {
+            Kdf::Argon2d {
+                salt: crate::core::crypto::random_bytes(32),
+                memory: memory_mb.saturating_mul(1024 * 1024),
+                iterations,
+                parallelism: 2,
+                version: 0x13,
+            }
+        } else {
+            Kdf::Aes { seed: crate::core::crypto::random_bytes(32), rounds: iterations.max(6000) }
+        };
+        let cipher = match cipher_name.to_ascii_lowercase().as_str() {
+            "chacha20" => OuterCipher::ChaCha20,
+            "twofish" => OuterCipher::TwofishCbc,
+            _ => OuterCipher::Aes256Cbc,
+        };
+        let database = Database::new(name, kdf, cipher);
+        let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        let mut id = String::new();
+        let bytes = format::save(&database, password, keyfile.clone())?;
+        atomic_write(path, &bytes)?;
+        id = self.insert(Vault {
+            id: id.clone(),
+            path: path.to_path_buf(),
+            database,
+            keyfile,
+            password: password.to_string(),
+            dirty: false,
+        });
+        self.vaults.get_mut(&id).unwrap().id = id.clone();
+        Ok(id)
+    }
+
+    pub fn save(&mut self, id: &str, path: Option<&Path>) -> Result<(), String> {
+        let vault = self.get_mut(id)?;
+        let bytes = format::save(&vault.database, &vault.password, vault.keyfile.clone())?;
+        let target = path.map(Path::to_path_buf).unwrap_or_else(|| vault.path.clone());
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("create directory: {e}"))?;
+        }
+        atomic_write(&target, &bytes)?;
+        if path.is_none() {
+            vault.path = target;
+        }
+        vault.dirty = false;
+        vault.database.meta.master_key_changed =
+            chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        Ok(())
+    }
+
+    pub fn change_password(&mut self, id: &str, password: &str, keyfile_path: Option<&Path>) -> Result<(), String> {
+        let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        {
+            let vault = self.get_mut(id)?;
+            vault.password = password.to_string();
+            vault.keyfile = keyfile;
+            vault.dirty = true;
+        }
+        self.save(id, None)
+    }
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension("kdbx.tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| format!("write database: {e}"))?;
+    if path.exists() {
+        let backup = path.with_extension("kdbx.bak");
+        let _ = std::fs::copy(path, backup);
+    }
+    std::fs::rename(&tmp, path).map_err(|e| format!("replace database: {e}"))?;
+    Ok(())
+}
+
+pub fn uuid_string(uuid: &[u8; 16]) -> String {
+    uuid::Uuid::from_bytes(*uuid).to_string()
+}
+
+pub fn parse_uuid(text: &str) -> Option<[u8; 16]> {
+    uuid::Uuid::parse_str(text).ok().map(|u| *u.as_bytes())
+}
+
+pub fn group_path(db: &Database, target: &[u8; 16]) -> String {
+    fn walk(group: &Group, target: &[u8; 16], trail: &mut Vec<String>) -> bool {
+        trail.push(group.name.clone());
+        if &group.uuid == target {
+            return true;
+        }
+        for child in &group.groups {
+            if walk(child, target, trail) {
+                return true;
+            }
+        }
+        trail.pop();
+        false
+    }
+    let mut trail = Vec::new();
+    walk(&db.root, target, &mut trail);
+    if trail.is_empty() { "/".into() } else { format!("/{}", trail.join("/")) }
+}
+
+pub fn mark_dirty(vault: &mut Vault) {
+    vault.dirty = true;
+    if let Some((_, t)) = vault.database.root.entries.first().map(|e| (&e.uuid, &e.times)) {
+        let _ = t;
+    }
+}
+
+pub fn collect_groups(db: &Database) -> Vec<(String, String, usize, usize)> {
+    fn walk(group: &Group, depth: usize, out: &mut Vec<(String, String, usize, usize)>) {
+        out.push((uuid_string(&group.uuid), group.name.clone(), depth, group.entries.len()));
+        for child in &group.groups {
+            walk(child, depth + 1, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&db.root, 0, &mut out);
+    out
+}
+
+pub fn find_entries<'a>(
+    db: &'a Database,
+    group_filter: Option<&[u8; 16]>,
+    query: &str,
+) -> Vec<(&'a Group, &'a Entry)> {
+    let needle = query.trim().to_ascii_lowercase();
+    fn walk<'a>(
+        group: &'a Group,
+        filter: Option<&[u8; 16]>,
+        needle: &str,
+        include: &mut bool,
+        out: &mut Vec<(&'a Group, &'a Entry)>,
+    ) {
+        let matches_group = if let Some(target) = filter {
+            if &group.uuid == target { *include = true; }
+            *include
+        } else {
+            true
+        };
+        if matches_group {
+            for entry in &group.entries {
+                let haystack = entry
+                    .fields
+                    .iter()
+                    .map(|(_, v)| v.text.as_str())
+                    .chain(std::iter::once(entry.tags.as_str()))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_ascii_lowercase();
+                if needle.is_empty() || haystack.contains(needle) {
+                    out.push((group, entry));
+                }
+            }
+        }
+        for child in &group.groups {
+            walk(child, filter, needle, include, out);
+        }
+    }
+    let mut out = Vec::new();
+    let mut include = group_filter.is_none();
+    walk(&db.root, group_filter, &needle, &mut include, &mut out);
+    out
+}
+
+pub fn merge(target: &mut Database, source: &Database) -> usize {
+    let mut changes = 0;
+    for deleted in &source.deleted_objects {
+        if !target.deleted_objects.contains(deleted) {
+            target.deleted_objects.push(deleted.clone());
+        }
+    }
+    fn merge_group(target: &mut Group, source: &Group, changes: &mut usize) {
+        if target.name != source.name || source.times.modified > target.times.modified {
+            target.name = source.name.clone();
+            target.icon_id = source.icon_id;
+            target.times = source.times.clone();
+            *changes += 1;
+        }
+        for entry in &source.entries {
+            if let Some(existing) = target.entries.iter_mut().find(|e| e.uuid == entry.uuid) {
+                if entry.times.modified > existing.times.modified {
+                    let mut history = std::mem::take(&mut existing.history);
+                    history.push(existing.clone());
+                    let mut replacement = entry.clone();
+                    replacement.history = history;
+                    *existing = replacement;
+                    *changes += 1;
+                }
+            } else {
+                target.entries.push(entry.clone());
+                *changes += 1;
+            }
+        }
+        for group in &source.groups {
+            if let Some(existing) = target.groups.iter_mut().find(|g| g.uuid == group.uuid) {
+                merge_group(existing, group, changes);
+            } else {
+                target.groups.push(group.clone());
+                *changes += 1;
+            }
+        }
+    }
+    merge_group(&mut target.root, &source.root, &mut changes);
+    changes
+}
+
+pub fn kdf_uuid_name(kdf: &Kdf) -> &'static str {
+    match kdf {
+        Kdf::Aes { .. } => crate::core::crypto::KDF_AES,
+        Kdf::Argon2d { .. } => crate::core::crypto::KDF_ARGON2D,
+        Kdf::Argon2id { .. } => KDF_ARGON2ID,
+    }
+}
