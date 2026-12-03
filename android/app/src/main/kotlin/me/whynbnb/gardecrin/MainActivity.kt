@@ -1,4 +1,4 @@
-package dev.gardecrin.gardecrin
+package me.whynbnb.gardecrin
 
 import android.content.Context
 import android.os.Build
