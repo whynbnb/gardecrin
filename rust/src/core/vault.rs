@@ -162,13 +162,23 @@ impl VaultManager {
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("kdbx.tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("write database: {e}"))?;
-    if path.exists() {
-        let backup = path.with_extension("kdbx.bak");
-        let _ = std::fs::copy(path, backup);
+    let atomic = (|| -> Result<(), String> {
+        std::fs::write(&tmp, bytes).map_err(|e| format!("write database: {e}"))?;
+        if path.exists() {
+            let backup = path.with_extension("kdbx.bak");
+            let _ = std::fs::copy(path, backup);
+        }
+        std::fs::rename(&tmp, path).map_err(|e| format!("replace database: {e}"))?;
+        Ok(())
+    })();
+    if atomic.is_ok() {
+        return Ok(());
     }
-    std::fs::rename(&tmp, path).map_err(|e| format!("replace database: {e}"))?;
-    Ok(())
+    // macOS App Sandbox grants access only to the exact URL the user picked
+    // through the save panel. A sibling temp file is not authorized, so fall
+    // back to writing the chosen file in place.
+    let _ = std::fs::remove_file(&tmp);
+    std::fs::write(path, bytes).map_err(|e| format!("write database: {e}"))
 }
 
 pub fn uuid_string(uuid: &[u8; 16]) -> String {
