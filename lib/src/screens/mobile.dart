@@ -9,6 +9,7 @@ import '../widgets/entry_editor.dart';
 import '../widgets/health_dialog.dart';
 import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
+import '../widgets/ssh_agent_dialog.dart';
 import '../widgets/vault_switch.dart';
 
 class MobileShell extends StatefulWidget {
@@ -258,6 +259,17 @@ class _MobileSettings extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.key_rounded),
+            title: const Text('SSH Agent'),
+            subtitle: const Text('管理加载到 ssh-agent 的密钥'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => SshAgentDialog(controller: c),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.build_circle_outlined),

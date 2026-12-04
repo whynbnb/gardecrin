@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `info`, `is_expired`, `resolve_refs`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 List<String> supportedKdfs() => RustLib.instance.api.crateApiSupportedKdfs();
 
@@ -211,6 +211,32 @@ Future<void> setEntryIcon({
   iconId: iconId,
   customIconUuid: customIconUuid,
 );
+
+/// Whether an SSH agent is reachable via SSH_AUTH_SOCK.
+bool sshAgentAvailable() => RustLib.instance.api.crateApiSshAgentAvailable();
+
+/// Identities currently loaded in the SSH agent.
+List<String> sshAgentIdentities() =>
+    RustLib.instance.api.crateApiSshAgentIdentities();
+
+/// Scan the active database for SSH private keys stored as attachments.
+List<SshKeyInfo> listSshKeys({required String id}) =>
+    RustLib.instance.api.crateApiListSshKeys(id: id);
+
+/// Load an SSH key attachment into the agent.
+Future<void> sshAgentAdd({
+  required String id,
+  required String entryUuid,
+  required String attachment,
+}) => RustLib.instance.api.crateApiSshAgentAdd(
+  id: id,
+  entryUuid: entryUuid,
+  attachment: attachment,
+);
+
+/// Remove an identity from the agent by its public key blob (hex).
+Future<void> sshAgentRemove({required String publicBlobHex}) =>
+    RustLib.instance.api.crateApiSshAgentRemove(publicBlobHex: publicBlobHex);
 
 Future<int> mergeDatabase({
   required String id,
@@ -737,6 +763,41 @@ class OpenRequest {
           path == other.path &&
           password == other.password &&
           keyfilePath == other.keyfilePath;
+}
+
+class SshKeyInfo {
+  final String entryUuid;
+  final String entryTitle;
+  final String attachment;
+  final String fingerprint;
+  final String publicBlob;
+
+  const SshKeyInfo({
+    required this.entryUuid,
+    required this.entryTitle,
+    required this.attachment,
+    required this.fingerprint,
+    required this.publicBlob,
+  });
+
+  @override
+  int get hashCode =>
+      entryUuid.hashCode ^
+      entryTitle.hashCode ^
+      attachment.hashCode ^
+      fingerprint.hashCode ^
+      publicBlob.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SshKeyInfo &&
+          runtimeType == other.runtimeType &&
+          entryUuid == other.entryUuid &&
+          entryTitle == other.entryTitle &&
+          attachment == other.attachment &&
+          fingerprint == other.fingerprint &&
+          publicBlob == other.publicBlob;
 }
 
 class StrengthDto {

@@ -111,6 +111,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<SshKeyInfo> dco_decode_list_ssh_key_info(dynamic raw);
+
+  @protected
   List<VaultInfo> dco_decode_list_vault_info(dynamic raw);
 
   @protected
@@ -124,6 +127,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  SshKeyInfo dco_decode_ssh_key_info(dynamic raw);
 
   @protected
   StrengthDto dco_decode_strength_dto(dynamic raw);
@@ -239,6 +245,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<SshKeyInfo> sse_decode_list_ssh_key_info(SseDeserializer deserializer);
+
+  @protected
   List<VaultInfo> sse_decode_list_vault_info(SseDeserializer deserializer);
 
   @protected
@@ -252,6 +261,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  SshKeyInfo sse_decode_ssh_key_info(SseDeserializer deserializer);
 
   @protected
   StrengthDto sse_decode_strength_dto(SseDeserializer deserializer);
@@ -392,6 +404,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_ssh_key_info(
+    List<SshKeyInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_vault_info(
     List<VaultInfo> self,
     SseSerializer serializer,
@@ -408,6 +426,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ssh_key_info(SshKeyInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_strength_dto(StrengthDto self, SseSerializer serializer);

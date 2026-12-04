@@ -62,6 +62,18 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn ssh_key_detection_and_fingerprint() {
+    use ssh_key::{PrivateKey, Algorithm, LineEnding};
+    use ssh_key::rand_core::OsRng;
+    let key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+    let pem = key.to_openssh(LineEnding::LF).unwrap().to_string();
+    assert!(rust_lib_gardecrin::core::ssh_agent::looks_like_private_key("id_ed25519", pem.as_bytes()));
+    let (fp, blob) = rust_lib_gardecrin::core::ssh_agent::identity_info(pem.as_bytes()).unwrap();
+    assert!(fp.starts_with("SHA256:"));
+    assert!(!blob.is_empty());
+}
+
+#[test]
 fn custom_icon_roundtrip() {
     let (id, path) = create();
     let g = group_uuid(&id);

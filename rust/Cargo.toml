@@ -27,9 +27,12 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 hex = "0.4"
 thiserror = "2"
 url = "2"
+ssh-key = { version = "0.6", features = ["alloc", "std", "ed25519", "rsa"] }
+ssh-encoding = "0.2"
 
 [dev-dependencies]
 keepass = "0.9"
+ssh-key = { version = "0.6", features = ["alloc", "std", "ed25519", "rsa"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

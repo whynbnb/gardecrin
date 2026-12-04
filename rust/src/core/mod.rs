@@ -4,6 +4,7 @@ pub mod generator;
 pub mod keyfile;
 pub mod model;
 pub mod totp;
+pub mod ssh_agent;
 pub mod vault;
 pub mod variant;
 pub mod xml;

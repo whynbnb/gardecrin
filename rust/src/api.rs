@@ -143,6 +143,15 @@ pub struct CustomIconDto {
 }
 
 #[derive(Clone, Debug)]
+pub struct SshKeyInfo {
+    pub entry_uuid: String,
+    pub entry_title: String,
+    pub attachment: String,
+    pub fingerprint: String,
+    pub public_blob: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct GeneratorRequest {
     pub length: i32,
     pub lower: bool,
@@ -723,6 +732,77 @@ pub fn set_entry_icon(id: String, uuid: String, icon_id: Option<i32>, custom_ico
     entry.custom_icon_uuid = custom_icon_uuid.as_deref().and_then(vault::parse_uuid);
     vault.dirty = true;
     Ok(())
+}
+
+/// Whether an SSH agent is reachable via SSH_AUTH_SOCK.
+#[flutter_rust_bridge::frb(sync)]
+pub fn ssh_agent_available() -> bool {
+    crate::core::ssh_agent::available()
+}
+
+/// Identities currently loaded in the SSH agent.
+#[flutter_rust_bridge::frb(sync)]
+pub fn ssh_agent_identities() -> Result<Vec<String>, String> {
+    crate::core::ssh_agent::list_identities()
+}
+
+/// Scan the active database for SSH private keys stored as attachments.
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_ssh_keys(id: String) -> Result<Vec<SshKeyInfo>, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let mut out = Vec::new();
+    for (_group, entry) in vault::find_entries(&vault.database, None, "") {
+        for attachment in &entry.attachments {
+            let bytes: &[u8] = if attachment.reference == usize::MAX || attachment.data.is_empty() {
+                vault.database.attachments.get(attachment.reference).map(|v| v.as_slice()).unwrap_or(&attachment.data)
+            } else {
+                &attachment.data
+            };
+            if !crate::core::ssh_agent::looks_like_private_key(&attachment.name, bytes) {
+                continue;
+            }
+            if let Ok((fingerprint, blob)) = crate::core::ssh_agent::identity_info(bytes) {
+                out.push(SshKeyInfo {
+                    entry_uuid: vault::uuid_string(&entry.uuid),
+                    entry_title: entry.title().to_string(),
+                    attachment: attachment.name.clone(),
+                    fingerprint,
+                    public_blob: blob,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Load an SSH key attachment into the agent.
+pub fn ssh_agent_add(id: String, entry_uuid: String, attachment: String) -> Result<(), String> {
+    let bytes = {
+        let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+        let vault = guard.get(&id)?;
+        let target = vault::parse_uuid(&entry_uuid).ok_or("invalid entry uuid")?;
+        fn find<'a>(group: &'a Group, target: &[u8; 16]) -> Option<&'a Entry> {
+            for e in &group.entries { if &e.uuid == target { return Some(e); } }
+            for g in &group.groups { if let Some(f) = find(g, target) { return Some(f); } }
+            None
+        }
+        let entry = find(&vault.database.root, &target).ok_or("entry not found")?;
+        let att = entry.attachments.iter().find(|a| a.name == attachment).ok_or("attachment not found")?;
+        if att.reference == usize::MAX || att.data.is_empty() {
+            vault.database.attachments.get(att.reference).cloned().unwrap_or_else(|| att.data.clone())
+        } else {
+            att.data.clone()
+        }
+    };
+    let comment = format!("Gardecrin: {entry_uuid}");
+    crate::core::ssh_agent::add_identity(&bytes, &comment)
+}
+
+/// Remove an identity from the agent by its public key blob (hex).
+pub fn ssh_agent_remove(public_blob_hex: String) -> Result<(), String> {
+    let blob = hex::decode(&public_blob_hex).map_err(|e| format!("invalid public key blob: {e}"))?;
+    crate::core::ssh_agent::remove_identity(&blob)
 }
 
 pub fn merge_database(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<i32, String> {
