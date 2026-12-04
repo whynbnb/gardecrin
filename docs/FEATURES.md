@@ -8,6 +8,8 @@
 - **操作**：CRUD、搜索、分组过滤、历史查看与恢复、附件增删与落地保存、合并、CSV 导出、主密码修改、密钥文件生成与使用、密码/短语生成与强度评估。
 - **多库**：注册表保存库路径索引（不含密码），一次只解锁一个库，切换时关闭当前库。
 - **平台**：桌面三栏 / 移动分页；macOS/iOS/Android/Windows/Linux 原生生物识别 + 安全存储。
+- **集成**：SSH Agent（加载/卸载库中私钥）、YubiKey HMAC-SHA1 挑战响应解锁、FreeDesktop Secret Service 钥匙串同步（Linux）、桌面基础 Auto-Type。
+- **CLI**：`gardecrin-cli` 提供 create/info/ls/show/add/generate/export/import-csv/merge。
 
 ## 数据边界
 
