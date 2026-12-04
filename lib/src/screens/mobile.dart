@@ -51,6 +51,58 @@ class _MobileShellState extends State<MobileShell> {
     );
   }
 
+  Future<void> _showGroupMenu(api.GroupNode group) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('重命名'),
+              onTap: () => Navigator.pop(context, 'rename'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('删除'),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final c = widget.controller;
+    if (action == 'rename') {
+      final nameController = TextEditingController(text: group.name);
+      final name = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('重命名分组'),
+          content: TextField(controller: nameController, autofocus: true),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(context, nameController.text.trim()), child: const Text('确定')),
+          ],
+        ),
+      );
+      if (name != null && name.isNotEmpty) await c.renameGroup(group.uuid, name);
+    } else if (action == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('删除分组'),
+          content: Text('确定删除分组「${group.name}」及其中的条目？条目会进入回收站。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
+          ],
+        ),
+      );
+      if (confirmed == true) await c.deleteGroup(group.uuid);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -164,6 +216,7 @@ class _MobileShellState extends State<MobileShell> {
                       c.selectGroup(group.uuid);
                       setState(() => _tab = 0);
                     },
+                    onLongPress: () => _showGroupMenu(group),
                   );
                 },
               ),

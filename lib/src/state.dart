@@ -239,6 +239,30 @@ class VaultController extends ChangeNotifier {
     });
   }
 
+  Future<void> renameGroup(String uuid, String name) async {
+    await _run(() async {
+      await api.renameGroup(id: activeId!, groupUuid: uuid, name: name);
+      groups = api.listGroups(id: activeId!);
+      notifyListeners();
+    });
+  }
+
+  Future<void> deleteGroup(String uuid) async {
+    await _run(() async {
+      await api.deleteGroup(id: activeId!, groupUuid: uuid);
+      if (selectedGroupUuid == uuid) selectedGroupUuid = null;
+      groups = api.listGroups(id: activeId!);
+      await loadEntries();
+    });
+  }
+
+  Future<void> moveEntry(String entryUuid, String groupUuid) async {
+    await _run(() async {
+      await api.moveEntry(id: activeId!, uuid: entryUuid, groupUuid: groupUuid);
+      await loadEntries();
+    });
+  }
+
   Future<void> deleteEntry(String uuid, {bool recycle = true}) async {
     await _run(() async {
       await api.deleteEntry(id: activeId!, uuid: uuid, recycle: recycle);

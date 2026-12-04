@@ -352,6 +352,8 @@ class _GroupPane extends StatelessWidget {
                   controller.touch();
                   controller.selectGroup(group.uuid);
                 },
+                onSecondaryTapDown: (details) =>
+                    _showGroupMenu(context, controller, group, details.globalPosition),
               );
             },
           ),
@@ -384,6 +386,8 @@ class _NavTile extends StatelessWidget {
   final double indent;
   final String badge;
   final VoidCallback onTap;
+  final void Function(TapDownDetails)? onSecondaryTapDown;
+  final VoidCallback? onLongPress;
 
   const _NavTile({
     required this.selected,
@@ -392,6 +396,8 @@ class _NavTile extends StatelessWidget {
     required this.indent,
     required this.badge,
     required this.onTap,
+    this.onSecondaryTapDown,
+    this.onLongPress,
   });
 
   @override
@@ -403,6 +409,8 @@ class _NavTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
+        onSecondaryTapDown: onSecondaryTapDown,
+        onLongPress: onLongPress,
         child: Padding(
           padding: EdgeInsets.only(left: 8 + indent, right: 10, top: 10, bottom: 10),
           child: Row(
@@ -646,6 +654,35 @@ class _EmptyDetail extends StatelessWidget {
       ),
     );
   }
+}
+
+void _showGroupMenu(BuildContext context, VaultController controller, api.GroupNode group, Offset position) {
+  showMenu<String>(
+    context: context,
+    position: RelativeRect.fromLTRB(position.dx, position.dy, position.dx, position.dy),
+    items: const [
+      PopupMenuItem(value: 'rename', child: Text('重命名')),
+      PopupMenuItem(value: 'delete', child: Text('删除')),
+    ],
+  ).then((action) async {
+    if (action == 'rename') {
+      final name = await _askName(context, '重命名分组');
+      if (name != null && name.isNotEmpty) await controller.renameGroup(group.uuid, name);
+    } else if (action == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('删除分组'),
+          content: Text('确定删除分组「${group.name}」及其中的条目？条目会进入回收站。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
+          ],
+        ),
+      );
+      if (confirmed == true) await controller.deleteGroup(group.uuid);
+    }
+  });
 }
 
 Future<String?> _askName(BuildContext context, String title) async {

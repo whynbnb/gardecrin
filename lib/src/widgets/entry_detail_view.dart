@@ -10,6 +10,7 @@ import '../state.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_editor.dart';
 import '../widgets/history_dialog.dart';
+import '../widgets/move_entry_dialog.dart';
 
 class EntryDetailView extends StatefulWidget {
   final VaultController controller;
@@ -52,6 +53,13 @@ class _EntryDetailViewState extends State<EntryDetailView> {
     );
   }
 
+  Future<void> _move() async {
+    await showDialog(
+      context: context,
+      builder: (_) => MoveEntryDialog(controller: widget.controller, entry: widget.entry),
+    );
+  }
+
   Future<void> _delete() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -82,7 +90,7 @@ class _EntryDetailViewState extends State<EntryDetailView> {
     final content = ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
       children: [
-        _HeaderCard(entry: entry, onEdit: _edit, onDelete: _delete),
+        _HeaderCard(entry: entry, onEdit: _edit, onDelete: _delete, onMove: _move),
         if (totp != null) const SizedBox(height: 14),
         if (totp != null) _TotpCard(code: totp.code, secondsLeft: totp.secondsLeft),
         const SizedBox(height: 18),
@@ -244,8 +252,9 @@ class _HeaderCard extends StatelessWidget {
   final api.EntryDetail entry;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onMove;
 
-  const _HeaderCard({required this.entry, required this.onEdit, required this.onDelete});
+  const _HeaderCard({required this.entry, required this.onEdit, required this.onDelete, required this.onMove});
 
   @override
   Widget build(BuildContext context) {
@@ -293,6 +302,13 @@ class _HeaderCard extends StatelessWidget {
             child: IconButton(
               icon: const Icon(Icons.copy_all_outlined, size: 19),
               onPressed: () => _copy(title),
+            ),
+          ),
+          Tooltip(
+            message: '移动条目',
+            child: IconButton(
+              icon: const Icon(Icons.move_down_rounded, size: 19),
+              onPressed: onMove,
             ),
           ),
           Tooltip(
