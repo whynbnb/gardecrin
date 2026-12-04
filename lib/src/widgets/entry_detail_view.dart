@@ -107,7 +107,36 @@ class _EntryDetailViewState extends State<EntryDetailView> {
     final content = ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
       children: [
-        _HeaderCard(entry: entry, onEdit: _edit, onDelete: _delete, onMove: _move, onClone: _clone),
+        _HeaderCard(
+          entry: entry,
+          onEdit: _edit,
+          onDelete: _delete,
+          onMove: _move,
+          onClone: _clone,
+          onAutoType: (Platform.isAndroid || Platform.isIOS)
+              ? null
+              : () async {
+                  final username = fieldValue(entry, 'UserName');
+                  final password = fieldValue(entry, 'Password');
+                  if (password.isEmpty) return;
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('自动输入'),
+                      content: const Text('将在 2 秒后向当前聚焦窗口输入用户名和密码。请先切换到目标窗口。'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+                        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('开始')),
+                      ],
+                    ),
+                  );
+                  if (confirmed != true) return;
+                  await Future.delayed(const Duration(seconds: 2));
+                  try {
+                    await AppPaths.autoType(username, password);
+                  } catch (_) {}
+                },
+        ),
         if (totp != null) const SizedBox(height: 14),
         if (totp != null) _TotpCard(code: totp.code, secondsLeft: totp.secondsLeft),
         const SizedBox(height: 18),
@@ -288,8 +317,16 @@ class _HeaderCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onMove;
   final VoidCallback onClone;
+  final VoidCallback? onAutoType;
 
-  const _HeaderCard({required this.entry, required this.onEdit, required this.onDelete, required this.onMove, required this.onClone});
+  const _HeaderCard({
+    required this.entry,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onMove,
+    required this.onClone,
+    this.onAutoType,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -339,6 +376,14 @@ class _HeaderCard extends StatelessWidget {
               onPressed: () => _copy(title),
             ),
           ),
+          if (onAutoType != null)
+            Tooltip(
+              message: '自动输入（聚焦目标窗口后点击）',
+              child: IconButton(
+                icon: const Icon(Icons.keyboard_rounded, size: 19),
+                onPressed: onAutoType,
+              ),
+            ),
           Tooltip(
             message: '克隆条目',
             child: IconButton(

@@ -74,6 +74,23 @@ class AppPaths {
     );
   }
 
+  /// Basic Auto-Type: type username, Tab, password, Enter into the focused
+  /// window. macOS requires Accessibility permission for the terminal/app.
+  static Future<void> autoType(String username, String password) async {
+    if (Platform.isMacOS) {
+      final script = 'tell application "System Events" to keystroke "$username" & (ASCII character 9) & keystroke "$password" & (ASCII character 13)';
+      await Process.run('osascript', ['-e', script]);
+    } else if (Platform.isWindows) {
+      final ps = 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("$username{TAB}$password{ENTER}")';
+      await Process.run('powershell', ['-Command', ps]);
+    } else {
+      await Process.run('xdotool', ['type', '--clearmodifiers', username]);
+      await Process.run('xdotool', ['key', 'Tab']);
+      await Process.run('xdotool', ['type', '--clearmodifiers', password]);
+      await Process.run('xdotool', ['key', 'Return']);
+    }
+  }
+
   /// Open a URL with the OS default browser (desktop only).
   static Future<void> openUrl(String url) async {
     if (Platform.isMacOS) {
