@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `info`, `is_expired`, `resolve_refs`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 List<String> supportedKdfs() => RustLib.instance.api.crateApiSupportedKdfs();
 
@@ -191,6 +191,27 @@ Future<void> setMeta({
   historyMaxItems: historyMaxItems,
 );
 
+/// List custom icons stored in the database metadata.
+List<CustomIconDto> listCustomIcons({required String id}) =>
+    RustLib.instance.api.crateApiListCustomIcons(id: id);
+
+/// Add a PNG icon to the database and return its UUID for use on entries.
+Future<String> addCustomIcon({required String id, required List<int> data}) =>
+    RustLib.instance.api.crateApiAddCustomIcon(id: id, data: data);
+
+/// Set the standard icon id and/or custom icon uuid on an entry.
+Future<void> setEntryIcon({
+  required String id,
+  required String uuid,
+  int? iconId,
+  String? customIconUuid,
+}) => RustLib.instance.api.crateApiSetEntryIcon(
+  id: id,
+  uuid: uuid,
+  iconId: iconId,
+  customIconUuid: customIconUuid,
+);
+
 Future<int> mergeDatabase({
   required String id,
   required String path,
@@ -330,6 +351,24 @@ class CreateRequest {
           iterations == other.iterations;
 }
 
+class CustomIconDto {
+  final String uuid;
+  final String dataB64;
+
+  const CustomIconDto({required this.uuid, required this.dataB64});
+
+  @override
+  int get hashCode => uuid.hashCode ^ dataB64.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CustomIconDto &&
+          runtimeType == other.runtimeType &&
+          uuid == other.uuid &&
+          dataB64 == other.dataB64;
+}
+
 class EntryDetail {
   final String uuid;
   final String groupUuid;
@@ -343,6 +382,7 @@ class EntryDetail {
   final bool hasTotp;
   final bool expires;
   final String expiry;
+  final String customIconUuid;
 
   const EntryDetail({
     required this.uuid,
@@ -357,6 +397,7 @@ class EntryDetail {
     required this.hasTotp,
     required this.expires,
     required this.expiry,
+    required this.customIconUuid,
   });
 
   @override
@@ -372,7 +413,8 @@ class EntryDetail {
       historyCount.hashCode ^
       hasTotp.hashCode ^
       expires.hashCode ^
-      expiry.hashCode;
+      expiry.hashCode ^
+      customIconUuid.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -390,7 +432,8 @@ class EntryDetail {
           historyCount == other.historyCount &&
           hasTotp == other.hasTotp &&
           expires == other.expires &&
-          expiry == other.expiry;
+          expiry == other.expiry &&
+          customIconUuid == other.customIconUuid;
 }
 
 class EntryRow {

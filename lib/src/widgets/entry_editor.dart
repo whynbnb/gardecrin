@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
 import 'generator.dart';
+import 'icon_picker.dart';
 
 class _EditableField {
   String key;
@@ -35,6 +36,7 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
   bool _saving = false;
   bool _expires = false;
   DateTime _expiry = DateTime.now().add(const Duration(days: 30));
+  String? _customIconUuid;
 
   @override
   void initState() {
@@ -49,6 +51,7 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
       _iconId = existing.iconId;
       _tagsController.text = existing.tags;
       _expires = existing.expires;
+      _customIconUuid = existing.customIconUuid;
       if (existing.expiry.isNotEmpty) {
         _expiry = DateTime.tryParse(existing.expiry) ?? _expiry;
       }
@@ -92,6 +95,7 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
         hasTotp: widget.existing?.hasTotp ?? false,
         expires: _expires,
         expiry: _expires ? _expiry.toUtc().toIso8601String() : '',
+        customIconUuid: _customIconUuid ?? '',
       );
       await widget.controller.upsertEntry(detail);
       if (mounted) Navigator.pop(context);
@@ -123,6 +127,7 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.existing == null ? '新建条目' : '编辑条目'),
@@ -142,6 +147,31 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              backgroundColor: scheme.primaryContainer,
+              child: Icon(iconForId(_iconId), size: 20, color: scheme.onPrimaryContainer),
+            ),
+            title: const Text('条目图标', style: TextStyle(fontSize: 13)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final result = await showDialog<(int?, String?)>(
+                context: context,
+                builder: (_) => IconPickerDialog(
+                  controller: widget.controller,
+                  currentIconId: _iconId,
+                  currentCustomUuid: _customIconUuid,
+                ),
+              );
+              if (result != null) {
+                setState(() {
+                  if (result.$1 != null) _iconId = result.$1!;
+                  _customIconUuid = result.$2;
+                });
+              }
+            },
+          ),
           TextField(
             controller: _titleController,
             decoration: const InputDecoration(labelText: '标题', prefixIcon: Icon(Icons.title)),

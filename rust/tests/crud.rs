@@ -53,11 +53,29 @@ fn new_detail(title: &str) -> api::EntryDetail {
         has_totp: false,
         expires: false,
         expiry: String::new(),
+        custom_icon_uuid: String::new(),
     }
 }
 
 fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
     detail.fields.iter().find(|f| f.key == key).map(|f| f.value.as_str()).unwrap_or("")
+}
+
+#[test]
+fn custom_icon_roundtrip() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let uuid = api::create_entry(id.clone(), g, new_detail("IconTest")).unwrap();
+    let icon_uuid = api::add_custom_icon(id.clone(), vec![0x89, 0x50, 0x4e, 0x47]).unwrap();
+    assert!(!icon_uuid.is_empty());
+    let icons = api::list_custom_icons(id.clone()).unwrap();
+    assert_eq!(icons.len(), 1);
+    assert_eq!(icons[0].uuid, icon_uuid);
+    api::set_entry_icon(id.clone(), uuid.clone(), Some(5), Some(icon_uuid.clone())).unwrap();
+    let detail = api::get_entry(id.clone(), uuid).unwrap();
+    assert_eq!(detail.icon_id, 5);
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]

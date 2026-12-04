@@ -40,10 +40,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GeneratorRequest dco_decode_box_autoadd_generator_request(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
   OpenRequest dco_decode_box_autoadd_open_request(dynamic raw);
 
   @protected
   CreateRequest dco_decode_create_request(dynamic raw);
+
+  @protected
+  CustomIconDto dco_decode_custom_icon_dto(dynamic raw);
 
   @protected
   EntryDetail dco_decode_entry_detail(dynamic raw);
@@ -79,6 +85,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AttachmentDto> dco_decode_list_attachment_dto(dynamic raw);
 
   @protected
+  List<CustomIconDto> dco_decode_list_custom_icon_dto(dynamic raw);
+
+  @protected
   List<EntryDetail> dco_decode_list_entry_detail(dynamic raw);
 
   @protected
@@ -110,6 +119,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
 
   @protected
   StrengthDto dco_decode_strength_dto(dynamic raw);
@@ -152,10 +164,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
   OpenRequest sse_decode_box_autoadd_open_request(SseDeserializer deserializer);
 
   @protected
   CreateRequest sse_decode_create_request(SseDeserializer deserializer);
+
+  @protected
+  CustomIconDto sse_decode_custom_icon_dto(SseDeserializer deserializer);
 
   @protected
   EntryDetail sse_decode_entry_detail(SseDeserializer deserializer);
@@ -193,6 +211,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CustomIconDto> sse_decode_list_custom_icon_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<EntryDetail> sse_decode_list_entry_detail(SseDeserializer deserializer);
 
   @protected
@@ -224,6 +247,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
   StrengthDto sse_decode_strength_dto(SseDeserializer deserializer);
@@ -271,6 +297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_open_request(
     OpenRequest self,
     SseSerializer serializer,
@@ -278,6 +307,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_create_request(CreateRequest self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_custom_icon_dto(CustomIconDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_entry_detail(EntryDetail self, SseSerializer serializer);
@@ -315,6 +347,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_attachment_dto(
     List<AttachmentDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_custom_icon_dto(
+    List<CustomIconDto> self,
     SseSerializer serializer,
   );
 
@@ -365,6 +403,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_strength_dto(StrengthDto self, SseSerializer serializer);

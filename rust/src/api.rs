@@ -91,6 +91,7 @@ pub struct EntryDetail {
     pub has_totp: bool,
     pub expires: bool,
     pub expiry: String,
+    pub custom_icon_uuid: String,
 }
 
 #[derive(Clone, Debug)]
@@ -133,6 +134,12 @@ pub struct HealthReport {
     pub empty: i32,
     pub no_username: i32,
     pub issues: Vec<HealthIssue>,
+}
+
+#[derive(Clone, Debug)]
+pub struct CustomIconDto {
+    pub uuid: String,
+    pub data_b64: String,
 }
 
 #[derive(Clone, Debug)]
@@ -378,6 +385,7 @@ fn entry_detail(db: &Database, group_uuid: &[u8; 16], entry: &Entry) -> EntryDet
         has_totp: totp::config_for_fields(&fields).is_some(),
         expires: entry.times.expires.eq_ignore_ascii_case("true"),
         expiry: entry.times.expiry.clone(),
+        custom_icon_uuid: entry.custom_icon_uuid.map(|u| vault::uuid_string(&u)).unwrap_or_default(),
     }
 }
 
@@ -413,6 +421,7 @@ fn apply_detail(entry: &mut Entry, detail: &EntryDetail) {
     entry.tags = detail.tags.clone();
     entry.times.expires = if detail.expires { "True".into() } else { "False".into() };
     entry.times.expiry = detail.expiry.clone();
+    entry.custom_icon_uuid = vault::parse_uuid(&detail.custom_icon_uuid);
     entry.times.touch();
 }
 
@@ -677,6 +686,41 @@ pub fn set_meta(
     vault.database.meta.default_user_name = default_user_name;
     vault.database.meta.recycle_bin_enabled = recycle_bin_enabled;
     vault.database.meta.history_max_items = history_max_items.max(0) as u32;
+    vault.dirty = true;
+    Ok(())
+}
+
+/// List custom icons stored in the database metadata.
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_custom_icons(id: String) -> Result<Vec<CustomIconDto>, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    Ok(vault.database.meta.custom_icons.iter().map(|icon| CustomIconDto {
+        uuid: vault::uuid_string(&icon.uuid),
+        data_b64: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &icon.data),
+    }).collect())
+}
+
+/// Add a PNG icon to the database and return its UUID for use on entries.
+pub fn add_custom_icon(id: String, data: Vec<u8>) -> Result<String, String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    if data.is_empty() { return Err("empty icon data".into()); }
+    if data.len() > 1024 * 1024 { return Err("icon too large (max 1MB)".into()); }
+    let uuid = *uuid::Uuid::new_v4().as_bytes();
+    vault.database.meta.custom_icons.push(crate::core::model::CustomIcon { uuid, data });
+    vault.dirty = true;
+    Ok(vault::uuid_string(&uuid))
+}
+
+/// Set the standard icon id and/or custom icon uuid on an entry.
+pub fn set_entry_icon(id: String, uuid: String, icon_id: Option<i32>, custom_icon_uuid: Option<String>) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
+    if let Some(icon) = icon_id { entry.icon_id = icon.max(0) as u32; }
+    entry.custom_icon_uuid = custom_icon_uuid.as_deref().and_then(vault::parse_uuid);
     vault.dirty = true;
     Ok(())
 }

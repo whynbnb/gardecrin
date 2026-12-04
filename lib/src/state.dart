@@ -297,6 +297,21 @@ class VaultController extends ChangeNotifier {
     });
   }
 
+  List<api.CustomIconDto> customIcons() => api.listCustomIcons(id: activeId!);
+
+  Future<String> addCustomIcon(List<int> bytes) async {
+    return await _run(() async {
+      return await api.addCustomIcon(id: activeId!, data: bytes);
+    }) ?? '';
+  }
+
+  Future<void> setEntryIcon(String uuid, int? iconId, String? customIconUuid) async {
+    await _run(() async {
+      await api.setEntryIcon(id: activeId!, uuid: uuid, iconId: iconId, customIconUuid: customIconUuid);
+      await openEntry(uuid);
+    });
+  }
+
   api.HealthReport healthReport() => api.healthReport(id: activeId!);
 
   Future<void> cloneEntry(api.EntryDetail source, String titleSuffix) async {
@@ -313,6 +328,7 @@ class VaultController extends ChangeNotifier {
       hasTotp: source.hasTotp,
       expires: source.expires,
       expiry: source.expiry,
+      customIconUuid: source.customIconUuid,
     );
     final titleIndex = copy.fields.indexWhere((f) => f.key == 'Title');
     if (titleIndex >= 0) {
