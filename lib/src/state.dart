@@ -31,11 +31,13 @@ class VaultController extends ChangeNotifier {
   DateTime _lastActivity = DateTime.now();
   Duration autoLockDelay = const Duration(minutes: 5);
   VoidCallback? onLocked;
+  bool _disposed = false;
 
   bool get isUnlocked => activeId != null;
 
   Future<void> initialize() async {
     await registry.load();
+    if (_disposed) return;
     notifyListeners();
   }
 
@@ -314,6 +316,7 @@ class VaultController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _autoLockTimer?.cancel();
     super.dispose();
   }

@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../platform/biometric.dart';
@@ -20,6 +23,7 @@ class DesktopShell extends StatefulWidget {
 
 class _DesktopShellState extends State<DesktopShell> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
 
   @override
   void initState() {
@@ -30,7 +34,13 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _focusSearch() {
+    _searchFocus.requestFocus();
+    _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
   }
 
   Future<void> _newEntry() async {
@@ -60,46 +70,56 @@ class _DesktopShellState extends State<DesktopShell> {
     final selected = c.detail;
 
     return Scaffold(
-      body: Column(
-        children: [
-          ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
-          _TopBar(
-            controller: c,
-            search: _search,
-            onSettings: _settings,
-            onSwitchVault: _switchVault,
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _focusSearch,
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): _focusSearch,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Column(
+            children: [
+              ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
+              _TopBar(
+                controller: c,
+                search: _search,
+                searchFocus: _searchFocus,
+                onSettings: _settings,
+                onSwitchVault: _switchVault,
+              ),
+              Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 1180;
+                    final groupWidth = compact ? 210.0 : 252.0;
+                    final listWidth = compact ? 340.0 : 420.0;
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: groupWidth,
+                          child: _GroupPane(controller: c),
+                        ),
+                        Container(width: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                        SizedBox(
+                          width: listWidth,
+                          child: _EntryPane(controller: c, onNew: _newEntry),
+                        ),
+                        Container(width: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                        Expanded(
+                          child: selected == null
+                              ? const _EmptyDetail()
+                              : EntryDetailView(controller: c, entry: selected, embedded: true),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 1180;
-                final groupWidth = compact ? 210.0 : 252.0;
-                final listWidth = compact ? 340.0 : 420.0;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: groupWidth,
-                      child: _GroupPane(controller: c),
-                    ),
-                    Container(width: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
-                    SizedBox(
-                      width: listWidth,
-                      child: _EntryPane(controller: c, onNew: _newEntry),
-                    ),
-                    Container(width: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
-                    Expanded(
-                      child: selected == null
-                          ? const _EmptyDetail()
-                          : EntryDetailView(controller: c, entry: selected, embedded: true),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -108,12 +128,14 @@ class _DesktopShellState extends State<DesktopShell> {
 class _TopBar extends StatelessWidget {
   final VaultController controller;
   final TextEditingController search;
+  final FocusNode searchFocus;
   final VoidCallback onSettings;
   final VoidCallback onSwitchVault;
 
   const _TopBar({
     required this.controller,
     required this.search,
+    required this.searchFocus,
     required this.onSettings,
     required this.onSwitchVault,
   });
@@ -166,16 +188,30 @@ class _TopBar extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: TextField(
                   controller: search,
+                  focusNode: searchFocus,
                   textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
                     hintText: '搜索标题、用户名、网址、标签…',
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     suffixIcon: search.text.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: Text(
-                              '⌘ K',
-                              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                        ? Align(
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                                ),
+                                child: Text(
+                                  Platform.isMacOS ? '⌘ K' : 'Ctrl K',
+                                  style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                                ),
+                              ),
                             ),
                           )
                         : IconButton(
