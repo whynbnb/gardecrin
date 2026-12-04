@@ -17,10 +17,11 @@ class AppPaths {
   }
 
   /// Ask the user for a destination when creating a new .kdbx file.
-  static Future<String?> pickDatabaseSave({String fileName = 'vault.kdbx'}) async {
+  static Future<String?> pickDatabaseSave({String fileName = 'vault'}) async {
+    final base = fileName.replaceFirst(RegExp(r'\.kdbx$', caseSensitive: false), '');
     return FilePicker.platform.saveFile(
       dialogTitle: '选择新密码库的保存位置',
-      fileName: fileName,
+      fileName: base.isEmpty ? 'vault' : base,
       type: FileType.custom,
       allowedExtensions: const ['kdbx'],
     );

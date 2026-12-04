@@ -63,7 +63,9 @@ class _UnlockScreenState extends State<UnlockScreen> {
 
   Future<void> _pickPath({required bool save}) async {
     final path = save
-        ? await AppPaths.pickDatabaseSave(fileName: 'vault.kdbx')
+        ? await AppPaths.pickDatabaseSave(
+            fileName: _nameController.text.trim().isEmpty ? 'vault' : _nameController.text.trim(),
+          )
         : await AppPaths.pickDatabase();
     if (path != null) setState(() => _pathController.text = path);
   }
