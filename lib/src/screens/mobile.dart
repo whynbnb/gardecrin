@@ -6,6 +6,7 @@ import '../state.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
+import '../widgets/vault_switch.dart';
 
 class MobileShell extends StatefulWidget {
   final VaultController controller;
@@ -53,9 +54,30 @@ class _MobileShellState extends State<MobileShell> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(c.vaults.isEmpty ? 'Gardecrin' : c.vaults.first.name),
+        title: GestureDetector(
+          onTap: () => showDialog(
+            context: context,
+            builder: (_) => VaultSwitchDialog(controller: c),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.vpn_key_outlined, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42),
+                child: Text(
+                  c.vaults.isEmpty ? 'Gardecrin' : c.vaults.first.name,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Icon(Icons.expand_more_rounded, size: 18),
+            ],
+          ),
+        ),
         actions: [
           IconButton(tooltip: '保存', icon: const Icon(Icons.save), onPressed: c.save),
           IconButton(tooltip: '锁定', icon: const Icon(Icons.lock), onPressed: c.lock),
@@ -180,6 +202,17 @@ class _MobileSettings extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.swap_horiz_rounded),
+            title: const Text('切换密码库'),
+            subtitle: Text('一次只解锁一个库 · 共 ${c.databases.length} 个'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => VaultSwitchDialog(controller: c),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.timer),

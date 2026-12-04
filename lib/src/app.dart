@@ -27,6 +27,7 @@ class _GardecrinAppState extends State<GardecrinApp> {
     controller.onLocked = () {
       if (mounted) setState(() {});
     };
+    controller.initialize();
   }
 
   @override

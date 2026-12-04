@@ -7,6 +7,8 @@
 - 支持密码 + 密钥文件（XML v2 / 32 字节二进制 / 通用文件哈希）。
 - 支持分组树、条目、自定义字段、历史版本、回收站、附件、自动类型配置、TOTP。
 - 支持合并、CSV 导出、主密码修改、密码/短语生成与强度评估。
+- 多密码库管理：可注册多个库、随时切换；**一次只解锁一个库**，切换时自动关闭当前库。
+- 密码库文件位置完全由用户选择，应用不提供也不假设任何默认数据库目录。
 - 桌面三栏布局，移动端分页布局；各平台原生生物识别解锁。
 - 不支持 Web。
 
@@ -21,8 +23,8 @@
 ├── lib/                        Flutter UI
 │   ├── src/rust/               生成后的 Dart 绑定
 │   ├── src/screens/            桌面 / 移动 / 解锁页面
-│   ├── src/platform/           平台通道封装
-│   └── src/widgets/            通用控件、编辑器、生成器
+│   ├── src/platform/           平台通道封装（含 vault_registry 多库索引）
+│   └── src/widgets/            通用控件、编辑器、生成器、库切换
 ├── macos/, ios/                Swift 生物识别 + Keychain
 ├── android/                    Kotlin BiometricPrompt + AndroidKeyStore
 ├── windows/                    C++/WinRT Hello + Credential Manager
@@ -34,6 +36,7 @@
 - Rust 拥有全部明文状态：主密码、派生密钥、条目字段、附件。
 - Dart 侧只持有 DTO 副本；锁定后调用 `close_all_databases()`，会话字典被清空。
 - 生物识别只用于保护**主密码的存储与读取**；真正的解密始终在 Rust 内完成。
+- 已注册库的索引（路径、名称、密钥文件路径）保存在系统应用支持目录的 `vaults.json`，不含任何密码；库文件本身始终位于用户显式选择的位置。
 
 ## 构建
 

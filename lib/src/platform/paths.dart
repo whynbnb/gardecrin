@@ -1,33 +1,29 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
 
+/// All database paths come from an explicit user choice. There is deliberately
+/// no "default database location" helper: the app never decides where a vault
+/// lives.
 class AppPaths {
-  static Future<String> databaseDirectory() async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      final dir = await getApplicationDocumentsDirectory();
-      return dir.path;
-    }
-    final dir = await getApplicationDocumentsDirectory();
-    return dir.path;
-  }
-
-  static Future<String?> pickDatabase({bool save = false, String fileName = 'vault.kdbx'}) async {
-    if (save) {
-      return FilePicker.platform.saveFile(
-        dialogTitle: '保存密码库',
-        fileName: fileName,
-        type: FileType.custom,
-        allowedExtensions: ['kdbx'],
-      );
-    }
+  /// Pick an existing .kdbx file.
+  static Future<String?> pickDatabase() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['kdbx', 'kdb', 'key'],
+      allowedExtensions: const ['kdbx', 'kdb'],
       withData: false,
     );
     return result?.files.single.path;
+  }
+
+  /// Ask the user for a destination when creating a new .kdbx file.
+  static Future<String?> pickDatabaseSave({String fileName = 'vault.kdbx'}) async {
+    return FilePicker.platform.saveFile(
+      dialogTitle: '选择新密码库的保存位置',
+      fileName: fileName,
+      type: FileType.custom,
+      allowedExtensions: const ['kdbx'],
+    );
   }
 
   static Future<String?> pickKeyfile() async {
@@ -37,4 +33,6 @@ class AppPaths {
     );
     return result?.files.single.path;
   }
+
+  static String displayName(String path) => path.split(Platform.pathSeparator).last;
 }

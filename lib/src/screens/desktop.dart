@@ -4,10 +4,10 @@ import '../platform/biometric.dart';
 import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
-import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
+import '../widgets/vault_switch.dart';
 
 class DesktopShell extends StatefulWidget {
   final VaultController controller;
@@ -46,6 +46,13 @@ class _DesktopShellState extends State<DesktopShell> {
     );
   }
 
+  Future<void> _switchVault() async {
+    await showDialog(
+      context: context,
+      builder: (_) => VaultSwitchDialog(controller: widget.controller),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -56,7 +63,12 @@ class _DesktopShellState extends State<DesktopShell> {
       body: Column(
         children: [
           ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
-          _TopBar(controller: c, search: _search, onSettings: _settings),
+          _TopBar(
+            controller: c,
+            search: _search,
+            onSettings: _settings,
+            onSwitchVault: _switchVault,
+          ),
           Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
           Expanded(
             child: LayoutBuilder(
@@ -97,8 +109,14 @@ class _TopBar extends StatelessWidget {
   final VaultController controller;
   final TextEditingController search;
   final VoidCallback onSettings;
+  final VoidCallback onSwitchVault;
 
-  const _TopBar({required this.controller, required this.search, required this.onSettings});
+  const _TopBar({
+    required this.controller,
+    required this.search,
+    required this.onSettings,
+    required this.onSwitchVault,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +197,11 @@ class _TopBar extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2, color: scheme.primary),
               ),
             ),
+          _ActionButton(
+            icon: Icons.swap_horiz_rounded,
+            tooltip: '切换密码库',
+            onPressed: onSwitchVault,
+          ),
           _ActionButton(
             icon: Icons.save_rounded,
             tooltip: '保存到文件',

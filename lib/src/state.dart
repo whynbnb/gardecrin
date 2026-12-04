@@ -1,16 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+
+import 'platform/vault_registry.dart';
 import 'rust/api.dart' as api;
 
 /// Holds all UI state. Every mutation is delegated to Rust; this class only
 /// keeps the latest DTOs and notifies Flutter widgets.
+///
+/// Multiple databases can be registered, but exactly one is active (unlocked)
+/// at a time: opening/switching always closes the previous session first.
 class VaultController extends ChangeNotifier {
+  final VaultRegistry registry = VaultRegistry();
+
   List<api.VaultInfo> vaults = [];
+  List<VaultRecord> get databases => registry.records;
   List<api.GroupNode> groups = [];
   List<api.EntryRow> rows = [];
   String query = '';
   String? activeId;
+  String? activePath;
   String? selectedGroupUuid;
   api.EntryDetail? detail;
   api.TotpDto? totp;
@@ -25,17 +34,48 @@ class VaultController extends ChangeNotifier {
 
   bool get isUnlocked => activeId != null;
 
+  Future<void> initialize() async {
+    await registry.load();
+    notifyListeners();
+  }
+
   Future<void> refreshVaults() async {
     vaults = api.listDatabases();
     notifyListeners();
   }
 
+  /// Close any open session so that at most one database is ever unlocked.
+  Future<void> _closeActiveSession() async {
+    if (activeId != null) {
+      api.closeDatabase(id: activeId!);
+    } else {
+      api.closeAllDatabases();
+    }
+    activeId = null;
+    activePath = null;
+    groups = [];
+    rows = [];
+    detail = null;
+    totp = null;
+    meta = null;
+    selectedGroupUuid = null;
+    query = '';
+  }
+
   Future<void> open(String path, String password, String? keyfilePath) async {
     await _run(() async {
+      await _closeActiveSession();
       final info = await api.openDatabase(
         req: api.OpenRequest(path: path, password: password, keyfilePath: keyfilePath),
       );
+      final name = info.name.isNotEmpty ? info.name : path.split(RegExp(r'[\\/]')).last;
+      final record = await registry.addOrUpdate(
+        path: path,
+        name: name,
+        keyfilePath: keyfilePath,
+      );
       activeId = info.id;
+      activePath = record.path;
       vaults = api.listDatabases();
       await _loadWorkspace();
     });
@@ -52,6 +92,7 @@ class VaultController extends ChangeNotifier {
     int iterations = 2,
   }) async {
     await _run(() async {
+      await _closeActiveSession();
       final info = await api.createDatabase(
         req: api.CreateRequest(
           path: path,
@@ -64,10 +105,28 @@ class VaultController extends ChangeNotifier {
           iterations: BigInt.from(iterations),
         ),
       );
+      final record = await registry.addOrUpdate(
+        path: path,
+        name: info.name.isNotEmpty ? info.name : name,
+        keyfilePath: keyfilePath,
+      );
       activeId = info.id;
+      activePath = record.path;
       vaults = api.listDatabases();
       await _loadWorkspace();
     });
+  }
+
+  /// Unlock a registered database, closing the current one first.
+  Future<void> unlockRecord(VaultRecord record, String password) async {
+    await open(record.path, password, record.keyfilePath);
+  }
+
+  /// Remove a database from the registry (file on disk is untouched).
+  Future<void> forget(VaultRecord record) async {
+    await registry.remove(record.path);
+    if (activePath == record.path) await lock();
+    notifyListeners();
   }
 
   Future<void> _loadWorkspace() async {
@@ -144,6 +203,9 @@ class VaultController extends ChangeNotifier {
   Future<void> changePassword(String password, String? keyfilePath) async {
     await _run(() async {
       await api.changePassword(id: activeId!, password: password, keyfilePath: keyfilePath);
+      if (activePath != null) {
+        await registry.touch(activePath!);
+      }
     });
   }
 
@@ -187,6 +249,7 @@ class VaultController extends ChangeNotifier {
     _autoLockTimer?.cancel();
     api.closeAllDatabases();
     activeId = null;
+    activePath = null;
     groups = [];
     rows = [];
     detail = null;
@@ -195,6 +258,7 @@ class VaultController extends ChangeNotifier {
     selectedGroupUuid = null;
     query = '';
     error = null;
+    vaults = [];
     notifyListeners();
     onLocked?.call();
   }
