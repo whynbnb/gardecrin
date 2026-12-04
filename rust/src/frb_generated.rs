@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -128918302;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1415429214;
 
 // Section: executor
 
@@ -482,6 +482,43 @@ fn wire__crate__api__export_csv_impl(
         },
     )
 }
+fn wire__crate__api__export_group_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "export_group",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_group_uuid = <String>::sse_decode(&mut deserializer);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::export_group(api_id, api_group_uuid, api_path, api_password)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__export_html_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -789,6 +826,43 @@ fn wire__crate__api__import_csv_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::import_csv(api_id, api_path, api_target_group)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__import_group_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "import_group",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            let api_keyfile_path = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::import_group(api_id, api_path, api_password, api_keyfile_path)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2518,26 +2592,28 @@ fn pde_ffi_dispatcher_primary_impl(
         10 => wire__crate__api__delete_entry_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__delete_group_impl(port, ptr, rust_vec_len, data_len),
         12 => wire__crate__api__empty_recycle_bin_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__get_attachment_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__import_csv_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__merge_database_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__move_entry_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__open_database_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__rename_group_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__restore_from_recycle_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__restore_history_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__save_database_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__secret_service_export_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__set_attachment_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__set_entry_icon_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__set_meta_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__ssh_agent_add_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__ssh_agent_remove_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__update_entry_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__verify_database_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__yubikey_create_database_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__yubikey_open_database_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__export_group_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__get_attachment_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__import_csv_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__import_group_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__merge_database_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__move_entry_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__open_database_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__rename_group_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__restore_from_recycle_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__restore_history_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__save_database_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__secret_service_export_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__set_attachment_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__set_entry_icon_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__set_meta_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__ssh_agent_add_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__ssh_agent_remove_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__update_entry_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__verify_database_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__yubikey_create_database_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__yubikey_open_database_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2553,31 +2629,31 @@ fn pde_ffi_dispatcher_sync_impl(
         3 => wire__crate__api__close_all_databases_impl(ptr, rust_vec_len, data_len),
         4 => wire__crate__api__close_database_impl(ptr, rust_vec_len, data_len),
         13 => wire__crate__api__export_csv_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__export_html_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__generate_passphrase_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__generate_password_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__get_entry_impl(ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__get_entry_history_impl(ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__get_meta_impl(ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__get_totp_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__health_report_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__list_custom_icons_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__list_databases_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__list_entries_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__list_groups_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__list_recycle_bin_impl(ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__list_ssh_keys_impl(ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__new_uuid_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__password_strength_impl(ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__secret_service_available_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__secret_service_clear_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__ssh_agent_available_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__ssh_agent_identities_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__supported_ciphers_impl(ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__supported_kdfs_impl(ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__yubikey_challenge_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__yubikey_list_impl(ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__yubikey_new_challenge_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__export_html_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__generate_passphrase_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__generate_password_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__get_entry_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__get_entry_history_impl(ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__get_meta_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__get_totp_impl(ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__health_report_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__list_custom_icons_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__list_databases_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__list_entries_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__list_groups_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__list_recycle_bin_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__list_ssh_keys_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__new_uuid_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__password_strength_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__secret_service_available_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__secret_service_clear_impl(ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__ssh_agent_available_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__ssh_agent_identities_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__supported_ciphers_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__supported_kdfs_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__yubikey_challenge_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__yubikey_list_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__yubikey_new_challenge_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

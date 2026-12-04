@@ -62,6 +62,23 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn keeshare_group_export_import() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    api::create_entry(id.clone(), g.clone(), new_detail("SharedEntry")).unwrap();
+    let share = std::env::temp_dir().join(format!("gardecrin-share-{}-{}.kdbx", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    api::export_group(id.clone(), g, share.to_string_lossy().into_owned(), "sharepw".into()).unwrap();
+    let before = api::list_entries(id.clone(), None, String::new()).unwrap().len();
+    let imported = api::import_group(id.clone(), share.to_string_lossy().into_owned(), "sharepw".into(), None).unwrap();
+    assert!(!imported.is_empty());
+    let after = api::list_entries(id.clone(), None, String::new()).unwrap().len();
+    assert!(after > before, "import should add entries");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&share);
+}
+
+#[test]
 fn extra_key_participates_in_crypto() {
     use rust_lib_gardecrin::core::format;
     let db = rust_lib_gardecrin::core::model::Database::new(

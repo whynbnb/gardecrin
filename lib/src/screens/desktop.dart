@@ -10,6 +10,7 @@ import '../state.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
+import '../widgets/keeshare_dialog.dart';
 import '../widgets/health_dialog.dart';
 import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
@@ -774,6 +775,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       onSelected: (_) => setState(() => c.autoLockDelay = Duration(minutes: minutes)),
                     );
                   }).toList(),
+                ),
+              ),
+              _SettingsSection(
+                title: 'KeeShare 分组共享',
+                icon: Icons.group_add_rounded,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonal(
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => KeeShareDialog(controller: c),
+                    ),
+                    child: const Text('导出 / 导入分组'),
+                  ),
                 ),
               ),
               _SettingsSection(

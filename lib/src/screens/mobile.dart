@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
 import '../widgets/health_dialog.dart';
+import '../widgets/keeshare_dialog.dart';
 import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
 import '../widgets/secret_service_dialog.dart';
@@ -261,6 +262,17 @@ class _MobileSettings extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.group_add_rounded),
+            title: const Text('KeeShare 分组共享'),
+            subtitle: const Text('导出 / 导入共享分组'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => KeeShareDialog(controller: c),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.vpn_lock_rounded),

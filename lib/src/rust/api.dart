@@ -279,6 +279,32 @@ Future<SecretSyncResult> secretServiceExport({required String id}) =>
 /// Remove all Gardecrin secrets from the system Secret Service.
 int secretServiceClear() => RustLib.instance.api.crateApiSecretServiceClear();
 
+/// Export a single group (with its entries and subgroups) as a standalone KDBX.
+Future<void> exportGroup({
+  required String id,
+  required String groupUuid,
+  required String path,
+  required String password,
+}) => RustLib.instance.api.crateApiExportGroup(
+  id: id,
+  groupUuid: groupUuid,
+  path: path,
+  password: password,
+);
+
+/// Import a shared KDBX into the active database as a new group.
+Future<String> importGroup({
+  required String id,
+  required String path,
+  required String password,
+  String? keyfilePath,
+}) => RustLib.instance.api.crateApiImportGroup(
+  id: id,
+  path: path,
+  password: password,
+  keyfilePath: keyfilePath,
+);
+
 Future<int> mergeDatabase({
   required String id,
   required String path,

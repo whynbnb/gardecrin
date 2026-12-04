@@ -918,6 +918,34 @@ pub fn secret_service_clear() -> Result<i32, String> {
     Ok(crate::core::secret_service::clear_all().map(|n| n as i32)?)
 }
 
+/// Export a single group (with its entries and subgroups) as a standalone KDBX.
+pub fn export_group(id: String, group_uuid: String, path: String, password: String) -> Result<(), String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    let group = vault.database.root.find_group(&target).ok_or("group not found")?;
+    let mut db = Database::new(&group.name, vault.database.kdf.clone(), vault.database.cipher.clone());
+    db.root = group.clone();
+    let bytes = format::save(&db, &password, vault.keyfile.clone())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("write share file: {e}"))?;
+    Ok(())
+}
+
+/// Import a shared KDBX into the active database as a new group.
+pub fn import_group(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<String, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("read share file: {e}"))?;
+    let keyfile = keyfile_path.as_deref().map(Path::new).map(keyfile::read_keyfile).transpose()?;
+    let source = format::open(&bytes, &password, keyfile)?;
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let mut group = source.root.clone();
+    // Keep the imported group's identity for repeat syncs.
+    let uuid = vault::uuid_string(&group.uuid);
+    vault.database.root.groups.push(group);
+    vault.dirty = true;
+    Ok(uuid)
+}
+
 pub fn merge_database(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<i32, String> {
     let bytes = std::fs::read(&path).map_err(|e| format!("read database: {e}"))?;
     let keyfile = keyfile_path.as_deref().map(Path::new).map(keyfile::read_keyfile).transpose()?;
