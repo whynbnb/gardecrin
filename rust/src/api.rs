@@ -646,6 +646,63 @@ pub fn create_keyfile(path: String) -> Result<String, String> {
     Ok(path)
 }
 
+/// List entries currently in the recycle bin.
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_recycle_bin(id: String) -> Result<Vec<EntryRow>, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let bin_uuid = vault.database.recycle_bin_uuid().ok_or("recycle bin not enabled")?;
+    let bin = vault.database.root.find_group(&bin_uuid).ok_or("recycle bin group missing")?;
+    let entries: Vec<&Entry> = bin.entries.iter().collect();
+    Ok(entries
+        .into_iter()
+        .map(|entry| {
+            EntryRow {
+                uuid: vault::uuid_string(&entry.uuid),
+                group_uuid: vault::uuid_string(&bin_uuid),
+                group_path: "/Recycle Bin".into(),
+                title: entry.title().to_string(),
+                username: entry.username().to_string(),
+                url: entry.get("URL").to_string(),
+                tags: entry.tags.clone(),
+                icon_id: entry.icon_id as i32,
+                has_totp: false,
+                expired: false,
+            }
+        })
+        .collect())
+}
+
+/// Restore an entry from the recycle bin to a target group, clearing its
+/// DeletedObjects record so KeePass/KeePassXC see it as a live entry again.
+pub fn restore_from_recycle(id: String, uuid: String, group_uuid: String) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    let destination = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    let bin_uuid = vault.database.recycle_bin_uuid().ok_or("recycle bin not enabled")?;
+    let bin = vault.database.root.find_group_mut(&bin_uuid).ok_or("recycle bin group missing")?;
+    let pos = bin.entries.iter().position(|e| e.uuid == target).ok_or("entry not in recycle bin")?;
+    let entry = bin.entries.remove(pos);
+    let group = vault.database.root.find_group_mut(&destination).ok_or("group not found")?;
+    group.entries.push(entry);
+    vault.database.deleted_objects.retain(|(u, _)| u != &target);
+    vault.dirty = true;
+    Ok(())
+}
+
+/// Permanently delete everything in the recycle bin.
+pub fn empty_recycle_bin(id: String) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let bin_uuid = vault.database.recycle_bin_uuid().ok_or("recycle bin not enabled")?;
+    let bin = vault.database.root.find_group_mut(&bin_uuid).ok_or("recycle bin group missing")?;
+    bin.entries.clear();
+    bin.groups.clear();
+    vault.dirty = true;
+    Ok(())
+}
+
 #[allow(dead_code)]
 fn _unused_cipher(c: OuterCipher) -> &'static str { c.name() }
 

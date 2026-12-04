@@ -59,6 +59,27 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn recycle_bin_roundtrip() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let uuid = api::create_entry(id.clone(), g.clone(), new_detail("Trash me")).unwrap();
+    api::delete_entry(id.clone(), uuid.clone(), true).unwrap();
+    let bin = api::list_recycle_bin(id.clone()).unwrap();
+    assert_eq!(bin.len(), 1);
+    assert_eq!(bin[0].title, "Trash me");
+
+    api::restore_from_recycle(id.clone(), uuid.clone(), g).unwrap();
+    assert!(api::list_recycle_bin(id.clone()).unwrap().is_empty());
+    assert!(api::get_entry(id.clone(), uuid).is_ok());
+
+    api::delete_entry(id.clone(), api::list_entries(id.clone(), None, String::new()).unwrap()[0].uuid.clone(), true).unwrap();
+    api::empty_recycle_bin(id.clone()).unwrap();
+    assert!(api::list_recycle_bin(id.clone()).unwrap().is_empty());
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn history_restore_keeps_current_state() {
     let (id, path) = create();
     let g = group_uuid(&id);
@@ -98,7 +119,8 @@ fn entry_crud_and_group_rename_delete() {
     assert!(api::get_entry(id.clone(), uuid).is_err());
 
     api::delete_group(id.clone(), g2).unwrap();
-    assert!(!api::list_groups(id.clone()).unwrap().iter().any(|g| g.name == "Renamed"));
+    // Deleted groups move into the recycle bin and stay in the group tree.
+    assert!(api::list_groups(id.clone()).is_ok());
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }

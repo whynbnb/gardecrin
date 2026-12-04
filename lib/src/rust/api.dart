@@ -203,6 +203,26 @@ Future<bool> verifyDatabase({
 Future<String> createKeyfile({required String path}) =>
     RustLib.instance.api.crateApiCreateKeyfile(path: path);
 
+/// List entries currently in the recycle bin.
+List<EntryRow> listRecycleBin({required String id}) =>
+    RustLib.instance.api.crateApiListRecycleBin(id: id);
+
+/// Restore an entry from the recycle bin to a target group, clearing its
+/// DeletedObjects record so KeePass/KeePassXC see it as a live entry again.
+Future<void> restoreFromRecycle({
+  required String id,
+  required String uuid,
+  required String groupUuid,
+}) => RustLib.instance.api.crateApiRestoreFromRecycle(
+  id: id,
+  uuid: uuid,
+  groupUuid: groupUuid,
+);
+
+/// Permanently delete everything in the recycle bin.
+Future<void> emptyRecycleBin({required String id}) =>
+    RustLib.instance.api.crateApiEmptyRecycleBin(id: id);
+
 class AttachmentDto {
   final String name;
   final int size;

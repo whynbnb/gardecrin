@@ -263,6 +263,22 @@ class VaultController extends ChangeNotifier {
     });
   }
 
+  List<api.EntryRow> getRecycleBin() => api.listRecycleBin(id: activeId!);
+
+  Future<void> restoreFromRecycle(String entryUuid, String groupUuid) async {
+    await _run(() async {
+      await api.restoreFromRecycle(id: activeId!, uuid: entryUuid, groupUuid: groupUuid);
+      await loadEntries();
+    });
+  }
+
+  Future<void> emptyRecycleBin() async {
+    await _run(() async {
+      await api.emptyRecycleBin(id: activeId!);
+      await loadEntries();
+    });
+  }
+
   Future<void> deleteEntry(String uuid, {bool recycle = true}) async {
     await _run(() async {
       await api.deleteEntry(id: activeId!, uuid: uuid, recycle: recycle);

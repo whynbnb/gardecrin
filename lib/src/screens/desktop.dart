@@ -10,6 +10,7 @@ import '../state.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
+import '../widgets/recycle_bin_dialog.dart';
 import '../widgets/vault_switch.dart';
 
 class DesktopShell extends StatefulWidget {
@@ -768,6 +769,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       onSelected: (_) => setState(() => c.autoLockDelay = Duration(minutes: minutes)),
                     );
                   }).toList(),
+                ),
+              ),
+              _SettingsSection(
+                title: '回收站',
+                icon: Icons.delete_sweep_rounded,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonal(
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => RecycleBinDialog(controller: c),
+                    ),
+                    child: const Text('浏览与还原'),
+                  ),
                 ),
               ),
               _SettingsSection(

@@ -6,6 +6,7 @@ import '../state.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
+import '../widgets/recycle_bin_dialog.dart';
 import '../widgets/vault_switch.dart';
 
 class MobileShell extends StatefulWidget {
@@ -255,6 +256,17 @@ class _MobileSettings extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.delete_sweep_rounded),
+            title: const Text('回收站'),
+            subtitle: const Text('浏览与还原已删除的条目'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => RecycleBinDialog(controller: c),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.swap_horiz_rounded),

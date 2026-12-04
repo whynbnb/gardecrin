@@ -250,6 +250,18 @@ impl Group {
         }
     }
 
+    pub fn find_group(&self, target: &[u8; 16]) -> Option<&Group> {
+        if &self.uuid == target {
+            return Some(self);
+        }
+        for g in &self.groups {
+            if let Some(found) = g.find_group(target) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
     pub fn find_group_mut(&mut self, target: &[u8; 16]) -> Option<&mut Group> {
         if &self.uuid == target {
             return Some(self);
@@ -348,7 +360,8 @@ impl Database {
         };
         meta.master_key_changed = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let mut root = Group::new("Root");
-        let bin = Group::new("Recycle Bin");
+        let mut bin = Group::new("Recycle Bin");
+        bin.uuid = meta.recycle_bin_uuid.unwrap();
         root.groups.push(bin);
         Self {
             version_major: 4,
