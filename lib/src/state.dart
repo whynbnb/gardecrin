@@ -314,6 +314,25 @@ class VaultController extends ChangeNotifier {
 
   api.HealthReport healthReport() => api.healthReport(id: activeId!);
 
+  Future<void> openWithYubiKey(String path, String password, String? keyfilePath, String keyHex) async {
+    await _run(() async {
+      await _closeActiveSession();
+      final info = await api.yubikeyOpenDatabase(
+        req: api.OpenRequest(path: path, password: password, keyfilePath: keyfilePath),
+        keyHex: keyHex,
+      );
+      final record = await registry.addOrUpdate(
+        path: path,
+        name: info.name.isNotEmpty ? info.name : path.split(RegExp(r'[\\/]')).last,
+        keyfilePath: keyfilePath,
+      );
+      activeId = info.id;
+      activePath = record.path;
+      vaults = api.listDatabases();
+      await _loadWorkspace();
+    });
+  }
+
   Future<void> cloneEntry(api.EntryDetail source, String titleSuffix) async {
     final copy = api.EntryDetail(
       uuid: '',

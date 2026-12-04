@@ -62,6 +62,21 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn extra_key_participates_in_crypto() {
+    use rust_lib_gardecrin::core::format;
+    let db = rust_lib_gardecrin::core::model::Database::new(
+        "YubiTest",
+        rust_lib_gardecrin::core::model::Kdf::Aes { seed: vec![9u8; 32], rounds: 6000 },
+        rust_lib_gardecrin::core::crypto::OuterCipher::Aes256Cbc,
+    );
+    let key = vec![0xABu8; 32];
+    let bytes = format::save_with_extra(&db, "pw", None, Some(&key)).unwrap();
+    assert!(format::open(&bytes, "pw", None).is_err(), "extra key must be required");
+    let opened = format::open_with_extra(&bytes, "pw", None, Some(&key)).unwrap();
+    assert_eq!(opened.meta.database_name, "YubiTest");
+}
+
+#[test]
 fn ssh_key_detection_and_fingerprint() {
     use ssh_key::{PrivateKey, Algorithm, LineEnding};
     use ssh_key::rand_core::OsRng;

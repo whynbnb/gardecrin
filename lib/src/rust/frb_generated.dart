@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -448896736;
+  int get rustContentHash => -1745199258;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -269,6 +269,25 @@ abstract class RustLibApi extends BaseApi {
     required String path,
     required String password,
     String? keyfilePath,
+  });
+
+  String crateApiYubikeyChallenge({
+    required int slot,
+    required String challengeHex,
+  });
+
+  Future<VaultInfo> crateApiYubikeyCreateDatabase({
+    required CreateRequest req,
+    required String keyHex,
+  });
+
+  List<YubiKeyInfo> crateApiYubikeyList();
+
+  String crateApiYubikeyNewChallenge();
+
+  Future<VaultInfo> crateApiYubikeyOpenDatabase({
+    required OpenRequest req,
+    required String keyHex,
   });
 }
 
@@ -1756,6 +1775,149 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     argNames: ["path", "password", "keyfilePath"],
   );
 
+  @override
+  String crateApiYubikeyChallenge({
+    required int slot,
+    required String challengeHex,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_8(slot, serializer);
+          sse_encode_String(challengeHex, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiYubikeyChallengeConstMeta,
+        argValues: [slot, challengeHex],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYubikeyChallengeConstMeta => const TaskConstMeta(
+    debugName: "yubikey_challenge",
+    argNames: ["slot", "challengeHex"],
+  );
+
+  @override
+  Future<VaultInfo> crateApiYubikeyCreateDatabase({
+    required CreateRequest req,
+    required String keyHex,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_create_request(req, serializer);
+          sse_encode_String(keyHex, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 52,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_vault_info,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiYubikeyCreateDatabaseConstMeta,
+        argValues: [req, keyHex],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYubikeyCreateDatabaseConstMeta =>
+      const TaskConstMeta(
+        debugName: "yubikey_create_database",
+        argNames: ["req", "keyHex"],
+      );
+
+  @override
+  List<YubiKeyInfo> crateApiYubikeyList() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_yubi_key_info,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiYubikeyListConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYubikeyListConstMeta =>
+      const TaskConstMeta(debugName: "yubikey_list", argNames: []);
+
+  @override
+  String crateApiYubikeyNewChallenge() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiYubikeyNewChallengeConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYubikeyNewChallengeConstMeta =>
+      const TaskConstMeta(debugName: "yubikey_new_challenge", argNames: []);
+
+  @override
+  Future<VaultInfo> crateApiYubikeyOpenDatabase({
+    required OpenRequest req,
+    required String keyHex,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_open_request(req, serializer);
+          sse_encode_String(keyHex, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 55,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_vault_info,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiYubikeyOpenDatabaseConstMeta,
+        argValues: [req, keyHex],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYubikeyOpenDatabaseConstMeta =>
+      const TaskConstMeta(
+        debugName: "yubikey_open_database",
+        argNames: ["req", "keyHex"],
+      );
+
   @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -2047,6 +2209,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<YubiKeyInfo> dco_decode_list_yubi_key_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_yubi_key_info).toList();
+  }
+
+  @protected
   MetaInfo dco_decode_meta_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2160,6 +2328,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kdf: dco_decode_String(arr[5]),
       entryCount: dco_decode_i_32(arr[6]),
       dirty: dco_decode_bool(arr[7]),
+    );
+  }
+
+  @protected
+  YubiKeyInfo dco_decode_yubi_key_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return YubiKeyInfo(
+      path: dco_decode_String(arr[0]),
+      product: dco_decode_String(arr[1]),
+      serial: dco_decode_String(arr[2]),
     );
   }
 
@@ -2552,6 +2733,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<YubiKeyInfo> sse_decode_list_yubi_key_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <YubiKeyInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_yubi_key_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   MetaInfo sse_decode_meta_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
@@ -2677,6 +2872,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kdf: var_kdf,
       entryCount: var_entryCount,
       dirty: var_dirty,
+    );
+  }
+
+  @protected
+  YubiKeyInfo sse_decode_yubi_key_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_product = sse_decode_String(deserializer);
+    var var_serial = sse_decode_String(deserializer);
+    return YubiKeyInfo(
+      path: var_path,
+      product: var_product,
+      serial: var_serial,
     );
   }
 
@@ -3006,6 +3214,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_yubi_key_info(
+    List<YubiKeyInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_yubi_key_info(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_meta_info(MetaInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
@@ -3097,5 +3317,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.kdf, serializer);
     sse_encode_i_32(self.entryCount, serializer);
     sse_encode_bool(self.dirty, serializer);
+  }
+
+  @protected
+  void sse_encode_yubi_key_info(YubiKeyInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_String(self.product, serializer);
+    sse_encode_String(self.serial, serializer);
   }
 }

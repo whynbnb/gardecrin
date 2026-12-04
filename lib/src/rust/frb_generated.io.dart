@@ -115,6 +115,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VaultInfo> dco_decode_list_vault_info(dynamic raw);
 
   @protected
+  List<YubiKeyInfo> dco_decode_list_yubi_key_info(dynamic raw);
+
+  @protected
   MetaInfo dco_decode_meta_info(dynamic raw);
 
   @protected
@@ -146,6 +149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VaultInfo dco_decode_vault_info(dynamic raw);
+
+  @protected
+  YubiKeyInfo dco_decode_yubi_key_info(dynamic raw);
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
@@ -249,6 +255,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VaultInfo> sse_decode_list_vault_info(SseDeserializer deserializer);
 
   @protected
+  List<YubiKeyInfo> sse_decode_list_yubi_key_info(SseDeserializer deserializer);
+
+  @protected
   MetaInfo sse_decode_meta_info(SseDeserializer deserializer);
 
   @protected
@@ -280,6 +289,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VaultInfo sse_decode_vault_info(SseDeserializer deserializer);
+
+  @protected
+  YubiKeyInfo sse_decode_yubi_key_info(SseDeserializer deserializer);
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
@@ -414,6 +426,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_yubi_key_info(
+    List<YubiKeyInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_meta_info(MetaInfo self, SseSerializer serializer);
 
   @protected
@@ -445,6 +463,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_vault_info(VaultInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_yubi_key_info(YubiKeyInfo self, SseSerializer serializer);
 }
 
 // Section: wire_class

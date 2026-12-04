@@ -152,6 +152,13 @@ pub struct SshKeyInfo {
 }
 
 #[derive(Clone, Debug)]
+pub struct YubiKeyInfo {
+    pub path: String,
+    pub product: String,
+    pub serial: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct GeneratorRequest {
     pub length: i32,
     pub lower: bool,
@@ -803,6 +810,70 @@ pub fn ssh_agent_add(id: String, entry_uuid: String, attachment: String) -> Resu
 pub fn ssh_agent_remove(public_blob_hex: String) -> Result<(), String> {
     let blob = hex::decode(&public_blob_hex).map_err(|e| format!("invalid public key blob: {e}"))?;
     crate::core::ssh_agent::remove_identity(&blob)
+}
+
+/// List connected YubiKeys.
+#[flutter_rust_bridge::frb(sync)]
+pub fn yubikey_list() -> Result<Vec<YubiKeyInfo>, String> {
+    Ok(crate::core::yubikey::list_devices()?
+        .into_iter()
+        .map(|d| YubiKeyInfo { path: d.path, product: d.product, serial: d.serial })
+        .collect())
+}
+
+/// Generate a random challenge (hex) for YubiKey enrollment.
+#[flutter_rust_bridge::frb(sync)]
+pub fn yubikey_new_challenge() -> String {
+    hex::encode(crate::core::yubikey::new_challenge())
+}
+
+/// Perform HMAC-SHA1 challenge-response, returning the 32-byte derived key (hex).
+#[flutter_rust_bridge::frb(sync)]
+pub fn yubikey_challenge(slot: u8, challenge_hex: String) -> Result<String, String> {
+    let challenge = hex::decode(&challenge_hex).map_err(|e| format!("invalid challenge: {e}"))?;
+    let response = crate::core::yubikey::challenge_response(slot, &challenge)?;
+    Ok(hex::encode(crate::core::yubikey::response_to_key(&response)))
+}
+
+/// Open a database using a YubiKey-derived key component.
+pub fn yubikey_open_database(req: OpenRequest, key_hex: String) -> Result<VaultInfo, String> {
+    let extra = hex::decode(&key_hex).map_err(|e| format!("invalid yubikey key: {e}"))?;
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let id = guard.open_with_extra(
+        Path::new(&req.path),
+        &req.password,
+        req.keyfile_path.as_deref().map(Path::new),
+        Some(&extra),
+    )?;
+    Ok(info(guard.get(&id)?))
+}
+
+/// Create a database using a YubiKey-derived key component.
+pub fn yubikey_create_database(req: CreateRequest, key_hex: String) -> Result<VaultInfo, String> {
+    let extra = hex::decode(&key_hex).map_err(|e| format!("invalid yubikey key: {e}"))?;
+    let cipher = match req.cipher.as_str() {
+        "ChaCha20" => "chacha20",
+        "Twofish-256-CBC" => "twofish",
+        _ => "aes",
+    };
+    let kdf = match req.kdf.as_str() {
+        "AES-KDF" => "aes",
+        "Argon2d" => "argon2d",
+        _ => "argon2id",
+    };
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let id = guard.create_with_extra(
+        Path::new(&req.path),
+        &req.password,
+        req.keyfile_path.as_deref().map(Path::new),
+        &req.name,
+        kdf,
+        cipher,
+        req.memory_mb,
+        req.iterations,
+        Some(&extra),
+    )?;
+    Ok(info(guard.get(&id)?))
 }
 
 pub fn merge_database(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<i32, String> {

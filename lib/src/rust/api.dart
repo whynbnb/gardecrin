@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `info`, `is_expired`, `resolve_refs`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 List<String> supportedKdfs() => RustLib.instance.api.crateApiSupportedKdfs();
 
@@ -237,6 +237,36 @@ Future<void> sshAgentAdd({
 /// Remove an identity from the agent by its public key blob (hex).
 Future<void> sshAgentRemove({required String publicBlobHex}) =>
     RustLib.instance.api.crateApiSshAgentRemove(publicBlobHex: publicBlobHex);
+
+/// List connected YubiKeys.
+List<YubiKeyInfo> yubikeyList() => RustLib.instance.api.crateApiYubikeyList();
+
+/// Generate a random challenge (hex) for YubiKey enrollment.
+String yubikeyNewChallenge() =>
+    RustLib.instance.api.crateApiYubikeyNewChallenge();
+
+/// Perform HMAC-SHA1 challenge-response, returning the 32-byte derived key (hex).
+String yubikeyChallenge({required int slot, required String challengeHex}) =>
+    RustLib.instance.api.crateApiYubikeyChallenge(
+      slot: slot,
+      challengeHex: challengeHex,
+    );
+
+/// Open a database using a YubiKey-derived key component.
+Future<VaultInfo> yubikeyOpenDatabase({
+  required OpenRequest req,
+  required String keyHex,
+}) =>
+    RustLib.instance.api.crateApiYubikeyOpenDatabase(req: req, keyHex: keyHex);
+
+/// Create a database using a YubiKey-derived key component.
+Future<VaultInfo> yubikeyCreateDatabase({
+  required CreateRequest req,
+  required String keyHex,
+}) => RustLib.instance.api.crateApiYubikeyCreateDatabase(
+  req: req,
+  keyHex: keyHex,
+);
 
 Future<int> mergeDatabase({
   required String id,
@@ -881,4 +911,28 @@ class VaultInfo {
           kdf == other.kdf &&
           entryCount == other.entryCount &&
           dirty == other.dirty;
+}
+
+class YubiKeyInfo {
+  final String path;
+  final String product;
+  final String serial;
+
+  const YubiKeyInfo({
+    required this.path,
+    required this.product,
+    required this.serial,
+  });
+
+  @override
+  int get hashCode => path.hashCode ^ product.hashCode ^ serial.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YubiKeyInfo &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          product == other.product &&
+          serial == other.serial;
 }

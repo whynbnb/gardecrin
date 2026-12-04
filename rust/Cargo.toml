@@ -29,6 +29,7 @@ thiserror = "2"
 url = "2"
 ssh-key = { version = "0.6", features = ["alloc", "std", "ed25519", "rsa"] }
 ssh-encoding = "0.2"
+hidapi = "2.6"
 
 [dev-dependencies]
 keepass = "0.9"

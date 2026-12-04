@@ -85,17 +85,23 @@ fn parse_header(data: &[u8]) -> Result<Header, String> {
     })
 }
 
-fn composite_candidates(password: &str, keyfile: Option<Vec<u8>>) -> Vec<[u8; 32]> {
+fn composite_candidates(password: &str, keyfile: Option<Vec<u8>>, extra: Option<&[u8]>) -> Vec<[u8; 32]> {
     let pw_hash = sha256(&[password.as_bytes()]);
     let mut primary = Vec::new();
     primary.extend_from_slice(&pw_hash);
     if let Some(kf) = &keyfile {
         primary.extend_from_slice(kf);
     }
+    if let Some(e) = extra {
+        primary.extend_from_slice(e);
+    }
     let mut out = vec![sha256(&[&primary])];
     if password.is_empty() {
         if let Some(kf) = keyfile {
             out.push(sha256(&[&kf]));
+        }
+        if let Some(e) = extra {
+            out.push(sha256(&[e]));
         }
     }
     out
@@ -442,9 +448,14 @@ fn open_with_composite(data: &[u8], header: &Header, composite: &[u8]) -> Result
 }
 
 pub fn open(data: &[u8], password: &str, keyfile: Option<Vec<u8>>) -> Result<Database, String> {
+    open_with_extra(data, password, keyfile, None)
+}
+
+/// Open using an additional raw key component (e.g. a YubiKey response).
+pub fn open_with_extra(data: &[u8], password: &str, keyfile: Option<Vec<u8>>, extra: Option<&[u8]>) -> Result<Database, String> {
     let header = parse_header(data)?;
     let mut last_error = String::from("incorrect password or key file");
-    for composite in composite_candidates(password, keyfile.clone()) {
+    for composite in composite_candidates(password, keyfile.clone(), extra) {
         match open_with_composite(data, &header, &composite) {
             Ok(db) => return Ok(db),
             Err(e) => last_error = e,
@@ -499,7 +510,18 @@ fn dump_header_3(db: &Database, master_seed: &[u8], iv: &[u8], transform_seed: &
 }
 
 pub fn save(db: &Database, password: &str, keyfile: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
-    let composite = composite_candidates(password, keyfile)[0];
+    save_with_extra(db, password, keyfile, None)
+}
+
+pub fn save_with_extra(db: &Database, password: &str, keyfile: Option<Vec<u8>>, extra: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    let mut keyfile = keyfile;
+    if let Some(e) = extra {
+        keyfile = Some(match keyfile {
+            Some(mut k) => { k.extend_from_slice(e); k }
+            None => e.to_vec(),
+        });
+    }
+    let composite = composite_candidates(password, keyfile, None)[0];
     let master_seed = if db.master_seed.len() == 32 { db.master_seed.clone() } else { random_bytes(32) };
     let iv = if db.encryption_iv.len() == db.cipher.iv_len() { db.encryption_iv.clone() } else { random_bytes(db.cipher.iv_len()) };
     let transform_seed = if db.is_kdbx4() { Vec::new() } else if db.transform_seed.len() == 32 { db.transform_seed.clone() } else { random_bytes(32) };

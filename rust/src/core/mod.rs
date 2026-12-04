@@ -8,3 +8,4 @@ pub mod ssh_agent;
 pub mod vault;
 pub mod variant;
 pub mod xml;
+pub mod yubikey;

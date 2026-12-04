@@ -10,6 +10,7 @@ import '../widgets/health_dialog.dart';
 import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
 import '../widgets/ssh_agent_dialog.dart';
+import '../widgets/yubikey_dialog.dart';
 import '../widgets/vault_switch.dart';
 
 class MobileShell extends StatefulWidget {
@@ -259,6 +260,17 @@ class _MobileSettings extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.security_rounded),
+            title: const Text('YubiKey 解锁'),
+            subtitle: const Text('HMAC-SHA1 挑战响应'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => YubiKeyDialog(controller: c),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.key_rounded),

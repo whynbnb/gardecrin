@@ -67,8 +67,20 @@ impl VaultManager {
     }
 
     pub fn open(&mut self, path: &Path, password: &str, keyfile_path: Option<&Path>) -> Result<String, String> {
+        self.open_with_extra(path, password, keyfile_path, None)
+    }
+
+    pub fn open_with_extra(&mut self, path: &Path, password: &str, keyfile_path: Option<&Path>, extra: Option<&[u8]>) -> Result<String, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("read database: {e}"))?;
-        let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        let mut keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        // A YubiKey response is appended to the keyfile bytes so every later
+        // save/change-password uses the same composite key.
+        if let Some(e) = extra {
+            keyfile = Some(match keyfile {
+                Some(mut k) => { k.extend_from_slice(e); k }
+                None => e.to_vec(),
+            });
+        }
         let database = format::open(&bytes, password, keyfile.clone())?;
         let id = self.insert(Vault {
             id: String::new(),
@@ -91,6 +103,21 @@ impl VaultManager {
         cipher_name: &str,
         memory_mb: u64,
         iterations: u64,
+    ) -> Result<String, String> {
+        self.create_with_extra(path, password, keyfile_path, name, kdf_name, cipher_name, memory_mb, iterations, None)
+    }
+
+    pub fn create_with_extra(
+        &mut self,
+        path: &Path,
+        password: &str,
+        keyfile_path: Option<&Path>,
+        name: &str,
+        kdf_name: &str,
+        cipher_name: &str,
+        memory_mb: u64,
+        iterations: u64,
+        extra: Option<&[u8]>,
     ) -> Result<String, String> {
         let kdf = if kdf_name.eq_ignore_ascii_case("argon2id") {
             Kdf::Argon2id {
@@ -117,7 +144,13 @@ impl VaultManager {
             _ => OuterCipher::Aes256Cbc,
         };
         let database = Database::new(name, kdf, cipher);
-        let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        let mut keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        if let Some(e) = extra {
+            keyfile = Some(match keyfile {
+                Some(mut k) => { k.extend_from_slice(e); k }
+                None => e.to_vec(),
+            });
+        }
         let bytes = format::save(&database, password, keyfile.clone())?;
         atomic_write(path, &bytes)?;
         let id = self.insert(Vault {
