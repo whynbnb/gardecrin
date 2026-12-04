@@ -27,6 +27,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
   bool _remember = false;
   final _pathController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
   final _nameController = TextEditingController(text: '我的密码库');
   String? _keyfilePath;
   String _kdf = 'Argon2id';
@@ -46,6 +47,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
   void dispose() {
     _pathController.dispose();
     _passwordController.dispose();
+    _confirmController.dispose();
     _nameController.dispose();
     super.dispose();
   }
@@ -126,6 +128,18 @@ class _UnlockScreenState extends State<UnlockScreen> {
       return;
     }
     final password = _passwordController.text;
+
+    if (_creating) {
+      if (password.isEmpty) {
+        _showError('请设置主密码');
+        return;
+      }
+      if (_confirmController.text != password) {
+        _showError('两次输入的主密码不一致');
+        return;
+      }
+    }
+
     if (_creating) {
       await widget.controller.create(
         path: path,
@@ -144,6 +158,12 @@ class _UnlockScreenState extends State<UnlockScreen> {
       final ok = await _biometric.authenticate('确认启用生物识别解锁');
       if (ok) await _biometric.storeSecret(password);
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
   }
 
   Widget _label(String text) => Padding(
@@ -371,6 +391,23 @@ class _UnlockScreenState extends State<UnlockScreen> {
                         ),
                         onSubmitted: (_) => _submit(),
                       ),
+                      if (_creating) ...[
+                        const SizedBox(height: 12),
+                        _label('确认主密码'),
+                        TextField(
+                          controller: _confirmController,
+                          obscureText: _obscure,
+                          decoration: InputDecoration(
+                            hintText: '再次输入主密码',
+                            prefixIcon: const Icon(Icons.password_rounded, size: 19),
+                          ),
+                          onSubmitted: (_) => _submit(),
+                        ),
+                        if (_passwordController.text.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          _PasswordStrength(text: _passwordController.text),
+                        ],
+                      ],
                       const SizedBox(height: 12),
                       if (_biometricAvailable)
                         CheckboxListTile(
@@ -423,6 +460,43 @@ class _UnlockScreenState extends State<UnlockScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PasswordStrength extends StatelessWidget {
+  final String text;
+
+  const _PasswordStrength({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final strength = api.passwordStrength(text: text);
+    final scheme = Theme.of(context).colorScheme;
+    final fraction = (strength.score / 100).clamp(0.0, 1.0);
+    final color = strength.score < 35
+        ? scheme.error
+        : strength.score < 65
+            ? scheme.tertiary
+            : scheme.primary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: fraction,
+            minHeight: 4,
+            backgroundColor: scheme.surfaceContainerHighest,
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '强度：${strength.label}',
+          style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 }
