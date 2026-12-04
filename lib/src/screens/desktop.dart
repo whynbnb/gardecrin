@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
 import '../widgets/health_dialog.dart';
+import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
 import '../widgets/vault_switch.dart';
 
@@ -770,6 +771,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       onSelected: (_) => setState(() => c.autoLockDelay = Duration(minutes: minutes)),
                     );
                   }).toList(),
+                ),
+              ),
+              _SettingsSection(
+                title: '数据库维护',
+                icon: Icons.build_circle_outlined,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonal(
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => DatabaseMaintenanceDialog(controller: c),
+                    ),
+                    child: const Text('信息 / 另存为 / 密钥 / 校验'),
+                  ),
                 ),
               ),
               _SettingsSection(

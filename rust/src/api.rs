@@ -656,6 +656,25 @@ pub fn get_meta(id: String) -> Result<MetaInfo, String> {
     })
 }
 
+pub fn set_meta(
+    id: String,
+    name: String,
+    description: String,
+    default_user_name: String,
+    recycle_bin_enabled: bool,
+    history_max_items: i32,
+) -> Result<(), String> {
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    vault.database.meta.database_name = name;
+    vault.database.meta.database_description = description;
+    vault.database.meta.default_user_name = default_user_name;
+    vault.database.meta.recycle_bin_enabled = recycle_bin_enabled;
+    vault.database.meta.history_max_items = history_max_items.max(0) as u32;
+    vault.dirty = true;
+    Ok(())
+}
+
 pub fn merge_database(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<i32, String> {
     let bytes = std::fs::read(&path).map_err(|e| format!("read database: {e}"))?;
     let keyfile = keyfile_path.as_deref().map(Path::new).map(keyfile::read_keyfile).transpose()?;

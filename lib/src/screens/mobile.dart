@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
 import '../widgets/health_dialog.dart';
+import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
 import '../widgets/vault_switch.dart';
 
@@ -257,6 +258,17 @@ class _MobileSettings extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.build_circle_outlined),
+            title: const Text('数据库维护'),
+            subtitle: const Text('信息、另存为、密钥文件、校验'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => DatabaseMaintenanceDialog(controller: c),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.health_and_safety_rounded),

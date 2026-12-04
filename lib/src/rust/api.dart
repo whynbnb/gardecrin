@@ -7,7 +7,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `info`, `is_expired`
+// These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `info`, `is_expired`, `resolve_refs`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 List<String> supportedKdfs() => RustLib.instance.api.crateApiSupportedKdfs();
@@ -174,6 +174,22 @@ TotpDto getTotp({required String id, required String uuid}) =>
 
 MetaInfo getMeta({required String id}) =>
     RustLib.instance.api.crateApiGetMeta(id: id);
+
+Future<void> setMeta({
+  required String id,
+  required String name,
+  required String description,
+  required String defaultUserName,
+  required bool recycleBinEnabled,
+  required int historyMaxItems,
+}) => RustLib.instance.api.crateApiSetMeta(
+  id: id,
+  name: name,
+  description: description,
+  defaultUserName: defaultUserName,
+  recycleBinEnabled: recycleBinEnabled,
+  historyMaxItems: historyMaxItems,
+);
 
 Future<int> mergeDatabase({
   required String id,

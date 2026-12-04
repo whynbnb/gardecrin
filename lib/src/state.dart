@@ -299,6 +299,47 @@ class VaultController extends ChangeNotifier {
 
   api.HealthReport healthReport() => api.healthReport(id: activeId!);
 
+  Future<void> saveAs(String path) async {
+    await _run(() async {
+      await api.saveDatabase(id: activeId!, path: path);
+      if (activePath != null) await registry.touch(activePath!);
+    });
+  }
+
+  Future<bool> verifyDatabase(String path, String password, String? keyfilePath) async {
+    return await _run(() async {
+      return await api.verifyDatabase(path: path, password: password, keyfilePath: keyfilePath);
+    }) ?? false;
+  }
+
+  Future<String> createKeyfile(String path) async {
+    return await _run(() async {
+      return await api.createKeyfile(path: path);
+    }) ?? path;
+  }
+
+  Future<void> updateMeta({
+    required String name,
+    required String description,
+    required String defaultUserName,
+    required bool recycleBinEnabled,
+    required int historyMaxItems,
+  }) async {
+    await _run(() async {
+      await api.setMeta(
+        id: activeId!,
+        name: name,
+        description: description,
+        defaultUserName: defaultUserName,
+        recycleBinEnabled: recycleBinEnabled,
+        historyMaxItems: historyMaxItems,
+      );
+      meta = api.getMeta(id: activeId!);
+      groups = api.listGroups(id: activeId!);
+      notifyListeners();
+    });
+  }
+
   Future<void> deleteEntry(String uuid, {bool recycle = true}) async {
     await _run(() async {
       await api.deleteEntry(id: activeId!, uuid: uuid, recycle: recycle);
