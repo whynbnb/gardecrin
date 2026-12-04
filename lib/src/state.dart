@@ -247,6 +247,16 @@ class VaultController extends ChangeNotifier {
     });
   }
 
+  List<api.EntryDetail> getHistory(String uuid) => api.getEntryHistory(id: activeId!, uuid: uuid);
+
+  Future<void> restoreHistory(String uuid, int index) async {
+    await _run(() async {
+      await api.restoreHistory(id: activeId!, uuid: uuid, index: index);
+      await openEntry(uuid);
+      await loadEntries();
+    });
+  }
+
   Future<void> lock() async {
     _autoLockTimer?.cancel();
     api.closeAllDatabases();

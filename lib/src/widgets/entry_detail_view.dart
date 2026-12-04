@@ -7,6 +7,7 @@ import '../rust/api.dart' as api;
 import '../state.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_editor.dart';
+import '../widgets/history_dialog.dart';
 
 class EntryDetailView extends StatefulWidget {
   final VaultController controller;
@@ -165,12 +166,15 @@ class _EntryDetailViewState extends State<EntryDetailView> {
         if (entry.historyCount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 14, left: 4),
-            child: Text(
-              '历史版本 ${entry.historyCount} 个',
-              style: TextStyle(
-                fontSize: 11,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            child: TextButton.icon(
+              icon: const Icon(Icons.history_rounded, size: 16),
+              label: Text('历史版本 ${entry.historyCount} 个 · 查看与恢复'),
+              onPressed: () async {
+                await showDialog(
+                  context: context,
+                  builder: (_) => HistoryDialog(controller: widget.controller, entry: entry),
+                );
+              },
             ),
           ),
       ],

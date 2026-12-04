@@ -444,9 +444,17 @@ pub fn restore_history(id: String, uuid: String, index: i32) -> Result<(), Strin
     let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
     let index = index as usize;
     let snapshot = entry.history.get(index).cloned().ok_or("history entry not found")?;
-    let history = std::mem::take(&mut entry.history);
+    // Keep the pre-restore state as a new history entry so nothing is lost.
+    let previous = entry.clone();
     *entry = snapshot;
+    let limit = 50usize;
+    let mut history = std::mem::take(&mut entry.history);
+    history.push(previous);
+    if history.len() > limit {
+        history.drain(0..history.len() - limit);
+    }
     entry.history = history;
+    entry.times.touch();
     vault.dirty = true;
     Ok(())
 }

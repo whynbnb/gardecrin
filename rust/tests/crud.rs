@@ -1,0 +1,119 @@
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rust_lib_gardecrin::api;
+use rust_lib_gardecrin::core::crypto::OuterCipher;
+use rust_lib_gardecrin::core::format;
+use rust_lib_gardecrin::core::model::Database;
+
+fn temp_kdbx() -> PathBuf {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    std::env::temp_dir().join(format!(
+        "gardecrin-crud-{}-{}.kdbx",
+        std::process::id(),
+        nanos
+    ))
+}
+
+fn create() -> (String, PathBuf) {
+    let path = temp_kdbx();
+    let info = api::create_database(api::CreateRequest {
+        path: path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+        name: "CRUD".into(),
+        kdf: "AES-KDF".into(),
+        cipher: "AES-256-CBC".into(),
+        memory_mb: 16,
+        iterations: 6000,
+    })
+    .unwrap();
+    (info.id, path)
+}
+
+fn group_uuid(id: &str) -> String {
+    api::list_groups(id.to_string()).unwrap()[0].uuid.clone()
+}
+
+fn new_detail(title: &str) -> api::EntryDetail {
+    api::EntryDetail {
+        uuid: String::new(),
+        group_uuid: String::new(),
+        icon_id: 0,
+        tags: String::new(),
+        fields: vec![
+            api::FieldDto { key: "Title".into(), value: title.into(), protected: false },
+            api::FieldDto { key: "UserName".into(), value: "alice".into(), protected: false },
+            api::FieldDto { key: "Password".into(), value: "secret".into(), protected: true },
+        ],
+        attachments: vec![],
+        created: String::new(),
+        modified: String::new(),
+        history_count: 0,
+        has_totp: false,
+    }
+}
+
+fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
+    detail.fields.iter().find(|f| f.key == key).map(|f| f.value.as_str()).unwrap_or("")
+}
+
+#[test]
+fn history_restore_keeps_current_state() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let uuid = api::create_entry(id.clone(), g, new_detail("original")).unwrap();
+    let mut edited = new_detail("edited");
+    edited.uuid = uuid.clone();
+    api::update_entry(id.clone(), edited).unwrap();
+
+    let history = api::get_entry_history(id.clone(), uuid.clone()).unwrap();
+    assert_eq!(history.len(), 1, "editing should push one snapshot");
+    assert_eq!(value(&history[0], "Title"), "original");
+
+    api::restore_history(id.clone(), uuid.clone(), 0).unwrap();
+    let current = api::get_entry(id.clone(), uuid).unwrap();
+    assert_eq!(value(&current, "Title"), "original");
+    let after = api::get_entry_history(id.clone(), current.uuid).unwrap();
+    assert!(after.iter().any(|d| value(d, "Title") == "edited"), "pre-restore state must be preserved");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn entry_crud_and_group_rename_delete() {
+    let (id, path) = create();
+    let g1 = group_uuid(&id);
+    let g2 = api::create_group(id.clone(), g1.clone(), "Second".into()).unwrap();
+
+    let uuid = api::create_entry(id.clone(), g1.clone(), new_detail("First")).unwrap();
+    api::move_entry(id.clone(), uuid.clone(), g2.clone()).unwrap();
+    let moved = api::get_entry(id.clone(), uuid.clone()).unwrap();
+    assert_eq!(moved.group_uuid, g2);
+
+    api::rename_group(id.clone(), g2.clone(), "Renamed".into()).unwrap();
+    assert!(api::list_groups(id.clone()).unwrap().iter().any(|g| g.name == "Renamed"));
+
+    api::delete_entry(id.clone(), uuid.clone(), false).unwrap();
+    assert!(api::get_entry(id.clone(), uuid).is_err());
+
+    api::delete_group(id.clone(), g2).unwrap();
+    assert!(!api::list_groups(id.clone()).unwrap().iter().any(|g| g.name == "Renamed"));
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn attachment_roundtrip() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let uuid = api::create_entry(id.clone(), g, new_detail("Attach")).unwrap();
+    api::set_attachment(id.clone(), uuid.clone(), "note.txt".into(), b"hello".to_vec()).unwrap();
+    assert_eq!(api::get_attachment(id.clone(), uuid.clone(), "note.txt".into()).unwrap(), b"hello");
+    let detail = api::get_entry(id.clone(), uuid.clone()).unwrap();
+    assert_eq!(detail.attachments.len(), 1);
+    api::delete_attachment(id.clone(), uuid.clone(), "note.txt".into()).unwrap();
+    assert!(api::get_attachment(id.clone(), uuid, "note.txt".into()).is_err());
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
