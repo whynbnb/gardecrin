@@ -57,6 +57,32 @@ fn opened_database_session_id_is_usable() {
 }
 
 #[test]
+fn empty_password_roundtrip() {
+    let dir = std::env::temp_dir();
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let path = dir.join(format!("gardecrin-empty-{}-{}.kdbx", std::process::id(), nanos));
+    let info = api::create_database(api::CreateRequest {
+        path: path.to_string_lossy().into_owned(),
+        password: String::new(),
+        keyfile_path: None,
+        name: "空密码库".into(),
+        kdf: "AES-KDF".into(),
+        cipher: "AES-256-CBC".into(),
+        memory_mb: 16,
+        iterations: 6000,
+    })
+    .expect("create with empty password should succeed");
+    assert_eq!(api::get_meta(info.id.clone()).unwrap().name, "空密码库");
+    assert!(api::list_entries(info.id.clone(), None, String::new()).is_ok());
+    api::close_database(info.id).unwrap();
+
+    // Re-open from disk with an empty password.
+    let bytes = std::fs::read(&path).unwrap();
+    format::open(&bytes, "", None).expect("open with empty password should succeed");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn created_database_session_id_is_usable() {
     let path = temp_kdbx();
     let info = api::create_database(api::CreateRequest {
