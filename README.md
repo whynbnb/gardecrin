@@ -5,9 +5,9 @@
 - 兼容 KeePass / KeePassXC 的 `.kdbx` 文件（KDBX 3.1 / 4.x），支持 AES-256-CBC、ChaCha20、Twofish-256-CBC 与 Argon2d、Argon2id、AES-KDF。
 - 支持条目/分组、自定义字段、历史版本、回收站、附件管理、TOTP、密码生成器、数据库合并与 CSV 导出。
 - 多密码库管理，一次只解锁一个库；库文件位置完全由用户选择，各平台原生生物识别解锁。
-- 不支持 Web。**不支持浏览器集成 / 浏览器自动填充 / passkeys / KeePassXC-Browser 协议**，也不支持 SSH Agent、Secret Service、YubiKey challenge-response、命令行界面、KeeShare。桌面端提供基础 Auto-Type（需系统辅助功能/输入权限）。
-- SSH Agent、Secret Service、YubiKey challenge-response 等平台集成功能正在逐步补齐，见 `docs/FEATURE_GAPS.md`。
+- 不支持 Web。**不支持浏览器集成 / 浏览器自动填充 / passkeys / KeePassXC-Browser 协议**。桌面端提供基础 Auto-Type（需系统辅助功能/输入权限）。
 - 附带 `gardecrin-cli` 命令行工具（create/info/ls/show/add/generate/export/import-csv/merge）。
+- SSH Agent、YubiKey 挑战响应、Secret Service 钥匙串同步、KeeShare 分组共享等平台集成已实现。
 
 详细功能范围与兼容性见 `docs/FORMAT_SUPPORT.md`、`docs/FEATURES.md`、`docs/NATIVE.md`；持续差距跟踪见 `docs/FEATURE_GAPS.md`。
 
