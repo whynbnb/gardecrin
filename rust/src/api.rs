@@ -703,6 +703,121 @@ pub fn empty_recycle_bin(id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Parse a KeePassXC-style CSV file (Group,Title,UserName,Password,URL,Notes)
+/// and import its rows into the active database.
+pub fn import_csv(id: String, path: String, target_group: Option<String>) -> Result<i32, String> {
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("read csv: {e}"))?;
+    fn parse_line(line: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut cur = String::new();
+        let mut quoted = false;
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '"' {
+                if quoted && chars.peek() == Some(&'"') {
+                    cur.push('"');
+                    chars.next();
+                } else {
+                    quoted = !quoted;
+                }
+            } else if c == ',' && !quoted {
+                out.push(cur.clone());
+                cur.clear();
+            } else {
+                cur.push(c);
+            }
+        }
+        out.push(cur);
+        out
+    }
+    let mut lines = content.lines().filter(|l| !l.trim().is_empty());
+    let header = lines.next().ok_or("empty csv")?;
+    let header = parse_line(header);
+    let col = |name: &str| header.iter().position(|h| h.trim().eq_ignore_ascii_case(name));
+    let (gi, ti, ui, pi, li, ni) = (
+        col("Group"), col("Title"), col("UserName"),
+        col("Password"), col("URL"), col("Notes"),
+    );
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get_mut(&id)?;
+    let target = target_group.as_deref().and_then(vault::parse_uuid);
+    let mut count = 0;
+    for line in lines {
+        let cells = parse_line(line);
+        let get = |idx: Option<usize>| -> String {
+            idx.and_then(|i| cells.get(i)).cloned().unwrap_or_default()
+        };
+        let mut entry = Entry::new();
+        entry.set("Title", get(ti), None);
+        entry.set("UserName", get(ui), None);
+        entry.set("Password", get(pi), Some(true));
+        entry.set("URL", get(li), None);
+        let notes = get(ni);
+        if !notes.is_empty() { entry.set("Notes", notes, None); }
+        let tags = get(col("Tags"));
+        if !tags.is_empty() { entry.tags = tags; }
+        let group_name = get(gi);
+        let group = if let Some(t) = target {
+            vault.database.root.find_group_mut(&t)
+        } else if group_name.is_empty() {
+            Some(&mut vault.database.root)
+        } else {
+            // Find or create a top-level group with this name.
+            let parts: Vec<&str> = group_name.split('/').map(str::trim).filter(|s| !s.is_empty()).collect();
+            if parts.is_empty() {
+                Some(&mut vault.database.root)
+            } else {
+                let first = parts[0].to_string();
+                if !vault.database.root.groups.iter().any(|g| g.name == first) {
+                    vault.database.root.groups.push(Group::new(first.clone()));
+                }
+                let g = vault.database.root.groups.iter_mut().find(|g| g.name == first).unwrap();
+                let mut current = g;
+                for part in parts.iter().skip(1) {
+                    let name = (*part).to_string();
+                    if !current.groups.iter().any(|g| g.name == name) {
+                        current.groups.push(Group::new(name.clone()));
+                    }
+                    current = current.groups.iter_mut().find(|g| g.name == name).unwrap();
+                }
+                Some(current)
+            }
+        };
+        if let Some(g) = group { g.entries.push(entry); count += 1; }
+    }
+    if count > 0 { vault.dirty = true; }
+    Ok(count)
+}
+
+/// Generate a printable HTML export of all entries.
+#[flutter_rust_bridge::frb(sync)]
+pub fn export_html(id: String) -> Result<String, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let mut out = String::from("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Gardecrin Export</title>");
+    out.push_str("<style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#eee}</style></head><body>");
+    out.push_str(&format!("<h1>{}</h1>", vault.database.meta.database_name));
+    out.push_str("<table><tr><th>Group</th><th>Title</th><th>UserName</th><th>Password</th><th>URL</th><th>Notes</th></tr>");
+    fn esc(s: &str) -> String {
+        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    }
+    for (group, entry) in vault::find_entries(&vault.database, None, "") {
+        let row = [
+            group.name.clone(),
+            entry.title().to_string(),
+            entry.username().to_string(),
+            entry.get("Password").to_string(),
+            entry.get("URL").to_string(),
+            entry.get("Notes").to_string(),
+        ];
+        out.push_str("<tr>");
+        for v in &row { out.push_str(&format!("<td>{}</td>", esc(v))); }
+        out.push_str("</tr>");
+    }
+    out.push_str("</table></body></html>");
+    Ok(out)
+}
+
 #[allow(dead_code)]
 fn _unused_cipher(c: OuterCipher) -> &'static str { c.name() }
 

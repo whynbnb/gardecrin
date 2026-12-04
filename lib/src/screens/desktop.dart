@@ -894,33 +894,50 @@ class _SettingsDialogState extends State<SettingsDialog> {
                         child: const Text('合并'),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          final csv = api.exportCsv(id: c.activeId!);
-                          showDialog(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              title: const Text('CSV 导出'),
-                              content: SizedBox(
-                                width: 480,
-                                height: 320,
-                                child: SelectableText(csv),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: const Text('关闭'),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.file_download_rounded, size: 18),
-                        label: const Text('导出 CSV'),
-                      ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            final path = await AppPaths.pickCsv();
+                            if (path == null) return;
+                            final count = await c.importCsv(path);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('已导入 $count 个条目')),
+                              );
+                            }
+                          },
+                          child: const Text('导入 CSV'),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            final path = await AppPaths.pickExportSave('csv');
+                            if (path == null) return;
+                            await c.exportToFile('csv', path);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('CSV 已导出')),
+                              );
+                            }
+                          },
+                          child: const Text('导出 CSV'),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            final path = await AppPaths.pickExportSave('html');
+                            if (path == null) return;
+                            await c.exportToFile('html', path);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('HTML 已导出')),
+                              );
+                            }
+                          },
+                          child: const Text('导出 HTML'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

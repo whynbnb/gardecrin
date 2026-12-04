@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -279,6 +280,23 @@ class VaultController extends ChangeNotifier {
     });
   }
 
+  Future<int> importCsv(String path) async {
+    final count = await _run(() async {
+      return await api.importCsv(id: activeId!, path: path, targetGroup: null);
+    });
+    await loadEntries();
+    return count ?? 0;
+  }
+
+  Future<void> exportToFile(String format, String path) async {
+    await _run(() async {
+      final content = format == 'csv'
+          ? api.exportCsv(id: activeId!)
+          : api.exportHtml(id: activeId!);
+      await File(path).writeAsString(content);
+    });
+  }
+
   Future<void> deleteEntry(String uuid, {bool recycle = true}) async {
     await _run(() async {
       await api.deleteEntry(id: activeId!, uuid: uuid, recycle: recycle);
@@ -343,15 +361,16 @@ class VaultController extends ChangeNotifier {
     });
   }
 
-  Future<void> _run(Future<void> Function() body) async {
+  Future<T?> _run<T>(Future<T> Function() body) async {
     touch();
     busy = true;
     error = null;
     notifyListeners();
     try {
-      await body();
+      return await body();
     } catch (e) {
       await _handleError(e);
+      return null;
     } finally {
       busy = false;
       notifyListeners();

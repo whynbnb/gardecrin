@@ -59,6 +59,23 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn csv_import_and_html_export() {
+    let (id, path) = create();
+    let csv_path = std::env::temp_dir().join(format!("gardecrin-import-{}-{}.csv", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::write(&csv_path, "Group,Title,UserName,Password,URL,Notes\nWork,Example,alice,s3cret,https://example.com,\"a,b note\"\n Personal,Second,bob,pw2,,note2\n").unwrap();
+    let count = api::import_csv(id.clone(), csv_path.to_string_lossy().into_owned(), None).unwrap();
+    assert_eq!(count, 2);
+    let rows = api::list_entries(id.clone(), None, String::new()).unwrap();
+    assert!(rows.iter().any(|r| r.title == "Example" && r.username == "alice"));
+    assert!(rows.iter().any(|r| r.title == "Second"));
+    let html = api::export_html(id.clone()).unwrap();
+    assert!(html.contains("<table>") && html.contains("Example"));
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&csv_path);
+}
+
+#[test]
 fn recycle_bin_roundtrip() {
     let (id, path) = create();
     let g = group_uuid(&id);

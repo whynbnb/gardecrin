@@ -47,6 +47,26 @@ class AppPaths {
   }
 
   /// Ask where to save an extracted attachment.
+  /// Pick a CSV file to import.
+  static Future<String?> pickCsv() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['csv'],
+      withData: false,
+    );
+    return result?.files.single.path;
+  }
+
+  /// Ask where to save an exported file with a given extension.
+  static Future<String?> pickExportSave(String extension, {String baseName = 'gardecrin-export'}) async {
+    return FilePicker.platform.saveFile(
+      dialogTitle: '保存导出文件',
+      fileName: '$baseName.$extension',
+      type: FileType.custom,
+      allowedExtensions: [extension],
+    );
+  }
+
   static Future<String?> pickAttachmentSave(String fileName) async {
     return FilePicker.platform.saveFile(
       dialogTitle: '保存附件',

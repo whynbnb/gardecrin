@@ -299,20 +299,44 @@ class _MobileSettings extends StatelessWidget {
         ),
         Card(
           child: ListTile(
+            leading: const Icon(Icons.file_upload),
+            title: const Text('导入 CSV'),
+            subtitle: const Text('KeePassXC CSV 格式'),
+            onTap: () async {
+              final path = await AppPaths.pickCsv();
+              if (path == null) return;
+              final count = await c.importCsv(path);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已导入 $count 个条目')));
+              }
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
             leading: const Icon(Icons.file_download),
             title: const Text('导出 CSV'),
-            onTap: () {
-              final csv = api.exportCsv(id: c.activeId!);
-              showDialog(
-                context: context,
-                builder: (_) => AlertDialog(
-                  title: const Text('CSV 导出'),
-                  content: SizedBox(height: 320, width: 320, child: SelectableText(csv)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
-                  ],
-                ),
-              );
+            onTap: () async {
+              final path = await AppPaths.pickExportSave('csv');
+              if (path == null) return;
+              await c.exportToFile('csv', path);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV 已导出')));
+              }
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.html),
+            title: const Text('导出 HTML'),
+            onTap: () async {
+              final path = await AppPaths.pickExportSave('html');
+              if (path == null) return;
+              await c.exportToFile('html', path);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('HTML 已导出')));
+              }
             },
           ),
         ),

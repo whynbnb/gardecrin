@@ -223,6 +223,22 @@ Future<void> restoreFromRecycle({
 Future<void> emptyRecycleBin({required String id}) =>
     RustLib.instance.api.crateApiEmptyRecycleBin(id: id);
 
+/// Parse a KeePassXC-style CSV file (Group,Title,UserName,Password,URL,Notes)
+/// and import its rows into the active database.
+Future<int> importCsv({
+  required String id,
+  required String path,
+  String? targetGroup,
+}) => RustLib.instance.api.crateApiImportCsv(
+  id: id,
+  path: path,
+  targetGroup: targetGroup,
+);
+
+/// Generate a printable HTML export of all entries.
+String exportHtml({required String id}) =>
+    RustLib.instance.api.crateApiExportHtml(id: id);
+
 class AttachmentDto {
   final String name;
   final int size;
