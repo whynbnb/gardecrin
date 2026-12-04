@@ -84,8 +84,12 @@ class VaultController extends ChangeNotifier {
 
   Future<void> loadEntries() async {
     if (activeId == null) return;
-    rows = api.listEntries(id: activeId!, groupUuid: selectedGroupUuid, query: query);
-    notifyListeners();
+    try {
+      rows = api.listEntries(id: activeId!, groupUuid: selectedGroupUuid, query: query);
+      notifyListeners();
+    } catch (e) {
+      await _handleError(e);
+    }
   }
 
   Future<void> selectGroup(String? uuid) async {
@@ -102,9 +106,13 @@ class VaultController extends ChangeNotifier {
 
   Future<void> openEntry(String uuid) async {
     if (activeId == null) return;
-    detail = api.getEntry(id: activeId!, uuid: uuid);
-    _refreshTotp();
-    notifyListeners();
+    try {
+      detail = api.getEntry(id: activeId!, uuid: uuid);
+      _refreshTotp();
+      notifyListeners();
+    } catch (e) {
+      await _handleError(e);
+    }
   }
 
   void _refreshTotp() {
@@ -213,11 +221,31 @@ class VaultController extends ChangeNotifier {
     try {
       await body();
     } catch (e) {
-      error = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      await _handleError(e);
     } finally {
       busy = false;
       notifyListeners();
     }
+  }
+
+  /// Any Rust call can fail with a stale-session error (e.g. after a hot
+  /// restart or an auto-lock race). Treat that as a lock instead of leaving a
+  /// half-rendered desktop shell with a red banner and no data.
+  Future<void> _handleError(Object e) async {
+    final message = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+    if (message.contains('session not found')) {
+      await lock();
+      error = null;
+      return;
+    }
+    error = message;
+    notifyListeners();
+  }
+
+  void clearError() {
+    if (error == null) return;
+    error = null;
+    notifyListeners();
   }
 
   @override

@@ -48,6 +48,8 @@ impl VaultManager {
 
     pub fn insert(&mut self, vault: Vault) -> String {
         let id = self.next_id();
+        let mut vault = vault;
+        vault.id = id.clone();
         self.vaults.insert(id.clone(), vault);
         id
     }
@@ -116,18 +118,16 @@ impl VaultManager {
         };
         let database = Database::new(name, kdf, cipher);
         let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
-        let mut id = String::new();
         let bytes = format::save(&database, password, keyfile.clone())?;
         atomic_write(path, &bytes)?;
-        id = self.insert(Vault {
-            id: id.clone(),
+        let id = self.insert(Vault {
+            id: String::new(),
             path: path.to_path_buf(),
             database,
             keyfile,
             password: password.to_string(),
             dirty: false,
         });
-        self.vaults.get_mut(&id).unwrap().id = id.clone();
         Ok(id)
     }
 

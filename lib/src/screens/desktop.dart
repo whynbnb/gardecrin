@@ -55,7 +55,7 @@ class _DesktopShellState extends State<DesktopShell> {
     return Scaffold(
       body: Column(
         children: [
-          ErrorBanner(message: c.error, onDismiss: () => c.error = null),
+          ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
           _TopBar(controller: c, search: _search, onSettings: _settings),
           Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
           Expanded(
