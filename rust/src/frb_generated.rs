@@ -2231,6 +2231,7 @@ impl SseDecode for crate::api::HealthReport {
         let mut var_expired = <i32>::sse_decode(deserializer);
         let mut var_empty = <i32>::sse_decode(deserializer);
         let mut var_noUsername = <i32>::sse_decode(deserializer);
+        let mut var_common = <i32>::sse_decode(deserializer);
         let mut var_issues = <Vec<crate::api::HealthIssue>>::sse_decode(deserializer);
         return crate::api::HealthReport {
             total_entries: var_totalEntries,
@@ -2239,6 +2240,7 @@ impl SseDecode for crate::api::HealthReport {
             expired: var_expired,
             empty: var_empty,
             no_username: var_noUsername,
+            common: var_common,
             issues: var_issues,
         };
     }
@@ -2855,6 +2857,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::HealthReport {
             self.expired.into_into_dart().into_dart(),
             self.empty.into_into_dart().into_dart(),
             self.no_username.into_into_dart().into_dart(),
+            self.common.into_into_dart().into_dart(),
             self.issues.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -3148,6 +3151,7 @@ impl SseEncode for crate::api::HealthReport {
         <i32>::sse_encode(self.expired, serializer);
         <i32>::sse_encode(self.empty, serializer);
         <i32>::sse_encode(self.no_username, serializer);
+        <i32>::sse_encode(self.common, serializer);
         <Vec<crate::api::HealthIssue>>::sse_encode(self.issues, serializer);
     }
 }

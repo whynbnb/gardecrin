@@ -729,6 +729,7 @@ class HealthReport {
   final int expired;
   final int empty;
   final int noUsername;
+  final int common;
   final List<HealthIssue> issues;
 
   const HealthReport({
@@ -738,6 +739,7 @@ class HealthReport {
     required this.expired,
     required this.empty,
     required this.noUsername,
+    required this.common,
     required this.issues,
   });
 
@@ -749,6 +751,7 @@ class HealthReport {
       expired.hashCode ^
       empty.hashCode ^
       noUsername.hashCode ^
+      common.hashCode ^
       issues.hashCode;
 
   @override
@@ -762,6 +765,7 @@ class HealthReport {
           expired == other.expired &&
           empty == other.empty &&
           noUsername == other.noUsername &&
+          common == other.common &&
           issues == other.issues;
 }
 

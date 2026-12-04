@@ -96,6 +96,21 @@ pub fn passphrase(req: &GeneratorSpec) -> String {
     words.join(&req.separator)
 }
 
+/// Check whether a password is in a small list of extremely common passwords.
+pub fn is_common_password(password: &str) -> bool {
+    const COMMON: &[&str] = &[
+        "password", "123456", "12345678", "123456789", "1234567890", "qwerty",
+        "abc123", "letmein", "welcome", "admin", "iloveyou", "monkey", "dragon",
+        "sunshine", "princess", "football", "baseball", "trustno1", "master",
+        "hello", "freedom", "whatever", "qazwsx", "1q2w3e4r", "password1",
+        "1234567", "654321", "111111", "000000", "123123", "qwerty123",
+        "zaq12wsx", "1qaz2wsx", "passw0rd", "p@ssw0rd", "1234qwer", "a123456",
+        "密码", "123456a", "woaini", "iloveu", "admin123", "root", "toor",
+    ];
+    let lower = password.trim().to_ascii_lowercase();
+    COMMON.contains(&lower.as_str())
+}
+
 pub fn uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }

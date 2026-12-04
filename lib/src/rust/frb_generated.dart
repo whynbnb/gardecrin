@@ -2279,8 +2279,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   HealthReport dco_decode_health_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return HealthReport(
       totalEntries: dco_decode_i_32(arr[0]),
       weak: dco_decode_i_32(arr[1]),
@@ -2288,7 +2288,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       expired: dco_decode_i_32(arr[3]),
       empty: dco_decode_i_32(arr[4]),
       noUsername: dco_decode_i_32(arr[5]),
-      issues: dco_decode_list_health_issue(arr[6]),
+      common: dco_decode_i_32(arr[6]),
+      issues: dco_decode_list_health_issue(arr[7]),
     );
   }
 
@@ -2751,6 +2752,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_expired = sse_decode_i_32(deserializer);
     var var_empty = sse_decode_i_32(deserializer);
     var var_noUsername = sse_decode_i_32(deserializer);
+    var var_common = sse_decode_i_32(deserializer);
     var var_issues = sse_decode_list_health_issue(deserializer);
     return HealthReport(
       totalEntries: var_totalEntries,
@@ -2759,6 +2761,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       expired: var_expired,
       empty: var_empty,
       noUsername: var_noUsername,
+      common: var_common,
       issues: var_issues,
     );
   }
@@ -3253,6 +3256,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.expired, serializer);
     sse_encode_i_32(self.empty, serializer);
     sse_encode_i_32(self.noUsername, serializer);
+    sse_encode_i_32(self.common, serializer);
     sse_encode_list_health_issue(self.issues, serializer);
   }
 

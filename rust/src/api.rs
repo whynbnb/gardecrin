@@ -133,6 +133,7 @@ pub struct HealthReport {
     pub expired: i32,
     pub empty: i32,
     pub no_username: i32,
+    pub common: i32,
     pub issues: Vec<HealthIssue>,
 }
 
@@ -1141,6 +1142,7 @@ pub fn health_report(id: String) -> Result<HealthReport, String> {
     let mut by_password: HashMap<String, Vec<String>> = HashMap::new();
     let mut issues = Vec::new();
     let (mut weak, mut reused, mut expired, mut empty, mut no_username) = (0, 0, 0, 0, 0);
+    let mut common = 0;
     let mut total = 0;
     for (_group, entry) in vault::find_entries(&vault.database, None, "") {
         total += 1;
@@ -1169,6 +1171,13 @@ pub fn health_report(id: String) -> Result<HealthReport, String> {
             });
         } else {
             let (score, label) = generator::strength(&password);
+            if generator::is_common_password(&password) {
+                common += 1;
+                issues.push(HealthIssue {
+                    uuid: uuid.clone(), title: title.clone(),
+                    kind: "common".into(), detail: "密码属于常见弱密码（离线检查）".into(),
+                });
+            }
             if score < 60 {
                 weak += 1;
                 issues.push(HealthIssue {
@@ -1197,6 +1206,7 @@ pub fn health_report(id: String) -> Result<HealthReport, String> {
     Ok(HealthReport {
         total_entries: total,
         weak, reused, expired, empty, no_username,
+        common,
         issues,
     })
 }

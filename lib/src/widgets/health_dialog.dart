@@ -45,6 +45,7 @@ class _HealthDialogState extends State<HealthDialog> {
               children: [
                 _Stat(label: '条目总数', value: '${_report.totalEntries}', color: scheme.primary),
                 _Stat(label: '弱密码', value: '${_report.weak}', color: scheme.error),
+                _Stat(label: '常见密码', value: '${_report.common}', color: scheme.error),
                 _Stat(label: '重复使用', value: '${_report.reused}', color: scheme.tertiary),
                 _Stat(label: '空密码', value: '${_report.empty}', color: scheme.error),
                 _Stat(label: '已过期', value: '${_report.expired}', color: scheme.tertiary),
