@@ -9,6 +9,7 @@ import '../widgets/entry_editor.dart';
 import '../widgets/health_dialog.dart';
 import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
+import '../widgets/secret_service_dialog.dart';
 import '../widgets/ssh_agent_dialog.dart';
 import '../widgets/yubikey_dialog.dart';
 import '../widgets/vault_switch.dart';
@@ -260,6 +261,17 @@ class _MobileSettings extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.vpn_lock_rounded),
+            title: const Text('Secret Service'),
+            subtitle: const Text('同步到系统钥匙串（Linux）'),
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => SecretServiceDialog(controller: c),
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.security_rounded),

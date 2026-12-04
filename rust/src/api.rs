@@ -159,6 +159,13 @@ pub struct YubiKeyInfo {
 }
 
 #[derive(Clone, Debug)]
+pub struct SecretSyncResult {
+    pub exported: i32,
+    pub failed: i32,
+    pub message: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct GeneratorRequest {
     pub length: i32,
     pub lower: bool,
@@ -874,6 +881,41 @@ pub fn yubikey_create_database(req: CreateRequest, key_hex: String) -> Result<Va
         Some(&extra),
     )?;
     Ok(info(guard.get(&id)?))
+}
+
+/// Whether the Secret Service CLI (secret-tool) is available.
+#[flutter_rust_bridge::frb(sync)]
+pub fn secret_service_available() -> bool {
+    crate::core::secret_service::available()
+}
+
+/// Export all entries with a non-empty password to the system Secret Service.
+pub fn secret_service_export(id: String) -> Result<SecretSyncResult, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    let entries: Vec<(String, String, String)> = vault::find_entries(&vault.database, None, "")
+        .into_iter()
+        .map(|(_, e)| {
+            (
+                if e.username().is_empty() { vault::uuid_string(&e.uuid) } else { e.username().to_string() },
+                e.title().to_string(),
+                e.get("Password").to_string(),
+            )
+        })
+        .filter(|(_, _, pw)| !pw.is_empty())
+        .collect();
+    let result = crate::core::secret_service::export_secrets(&entries)?;
+    Ok(SecretSyncResult {
+        exported: result.exported as i32,
+        failed: result.failed as i32,
+        message: result.message,
+    })
+}
+
+/// Remove all Gardecrin secrets from the system Secret Service.
+#[flutter_rust_bridge::frb(sync)]
+pub fn secret_service_clear() -> Result<i32, String> {
+    Ok(crate::core::secret_service::clear_all().map(|n| n as i32)?)
 }
 
 pub fn merge_database(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<i32, String> {

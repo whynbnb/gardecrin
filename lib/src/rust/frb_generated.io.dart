@@ -130,6 +130,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
 
   @protected
+  SecretSyncResult dco_decode_secret_sync_result(dynamic raw);
+
+  @protected
   SshKeyInfo dco_decode_ssh_key_info(dynamic raw);
 
   @protected
@@ -268,6 +271,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  SecretSyncResult sse_decode_secret_sync_result(SseDeserializer deserializer);
 
   @protected
   SshKeyInfo sse_decode_ssh_key_info(SseDeserializer deserializer);
@@ -442,6 +448,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_secret_sync_result(
+    SecretSyncResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ssh_key_info(SshKeyInfo self, SseSerializer serializer);

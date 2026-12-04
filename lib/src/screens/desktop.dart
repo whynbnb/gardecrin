@@ -13,6 +13,7 @@ import '../widgets/entry_editor.dart';
 import '../widgets/health_dialog.dart';
 import '../widgets/maintenance_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
+import '../widgets/secret_service_dialog.dart';
 import '../widgets/ssh_agent_dialog.dart';
 import '../widgets/yubikey_dialog.dart';
 import '../widgets/vault_switch.dart';
@@ -773,6 +774,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       onSelected: (_) => setState(() => c.autoLockDelay = Duration(minutes: minutes)),
                     );
                   }).toList(),
+                ),
+              ),
+              _SettingsSection(
+                title: 'Secret Service',
+                icon: Icons.vpn_lock_rounded,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonal(
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => SecretServiceDialog(controller: c),
+                    ),
+                    child: const Text('同步到系统钥匙串'),
+                  ),
                 ),
               ),
               _SettingsSection(

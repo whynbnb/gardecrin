@@ -9,3 +9,4 @@ pub mod vault;
 pub mod variant;
 pub mod xml;
 pub mod yubikey;
+pub mod secret_service;
