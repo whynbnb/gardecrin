@@ -249,6 +249,20 @@ class VaultController extends ChangeNotifier {
 
   List<api.EntryDetail> getHistory(String uuid) => api.getEntryHistory(id: activeId!, uuid: uuid);
 
+  Future<void> addAttachment(String entryUuid, String name, List<int> bytes) async {
+    await _run(() async {
+      await api.setAttachment(id: activeId!, entryUuid: entryUuid, name: name, data: bytes);
+      await openEntry(entryUuid);
+    });
+  }
+
+  Future<void> deleteAttachment(String entryUuid, String name) async {
+    await _run(() async {
+      await api.deleteAttachment(id: activeId!, entryUuid: entryUuid, name: name);
+      await openEntry(entryUuid);
+    });
+  }
+
   Future<void> restoreHistory(String uuid, int index) async {
     await _run(() async {
       await api.restoreHistory(id: activeId!, uuid: uuid, index: index);

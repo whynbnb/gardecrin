@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
 import '../widgets/common.dart';
@@ -72,6 +74,7 @@ class _EntryDetailViewState extends State<EntryDetailView> {
   Widget build(BuildContext context) {
     final entry = widget.controller.detail ?? widget.entry;
     final totp = widget.controller.totp;
+    final scheme = Theme.of(context).colorScheme;
     final custom = entry.fields.where((f) {
       return !['Title', 'UserName', 'Password', 'URL', 'Notes'].contains(f.key);
     }).toList();
@@ -133,33 +136,76 @@ class _EntryDetailViewState extends State<EntryDetailView> {
                 ),
             ],
           ),
-        if (entry.attachments.isNotEmpty)
-          _Section(
-            title: '附件',
+        _Section(
+          title: '附件',
             children: [
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: scheme.secondaryContainer,
+                  child: Icon(Icons.attach_file_rounded, size: 18, color: scheme.onSecondaryContainer),
+                ),
+                title: const Text('添加附件'),
+                onTap: () async {
+                  final picked = await AppPaths.pickAttachment();
+                  if (picked == null) return;
+                  await widget.controller.addAttachment(entry.uuid, AppPaths.displayName(picked.path), picked.bytes);
+                },
+              ),
               for (final attachment in entry.attachments)
                 ListTile(
                   leading: const Icon(Icons.attachment_rounded),
                   title: Text(attachment.name),
                   subtitle: Text('${attachment.size} 字节'),
-                  onTap: () async {
-                    try {
-                      final bytes = await api.getAttachment(
-                        id: widget.controller.activeId!,
-                        entryUuid: entry.uuid,
-                        name: attachment.name,
-                      );
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('${attachment.name}：已读取 ${bytes.length} 字节')),
-                        );
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-                      }
-                    }
-                  },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: '保存到文件',
+                        icon: const Icon(Icons.save_alt_rounded, size: 18),
+                        onPressed: () async {
+                          try {
+                            final bytes = await api.getAttachment(
+                              id: widget.controller.activeId!,
+                              entryUuid: entry.uuid,
+                              name: attachment.name,
+                            );
+                            final target = await AppPaths.pickAttachmentSave(attachment.name);
+                            if (target == null) return;
+                            await File(target).writeAsBytes(bytes);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('附件已保存')),
+                              );
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                            }
+                          }
+                        },
+                      ),
+                      IconButton(
+                        tooltip: '删除附件',
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('删除附件'),
+                              content: Text('确定删除附件 ${attachment.name}？'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+                                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
+                              ],
+                            ),
+                          );
+                          if (confirmed == true) {
+                            await widget.controller.deleteAttachment(entry.uuid, attachment.name);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ),

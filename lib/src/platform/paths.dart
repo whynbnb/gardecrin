@@ -35,5 +35,24 @@ class AppPaths {
     return result?.files.single.path;
   }
 
+  /// Pick any file to attach to an entry, returning its path and bytes.
+  static Future<({String path, List<int> bytes})?> pickAttachment() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.any,
+      withData: true,
+    );
+    final file = result?.files.single;
+    if (file == null || file.path == null || file.bytes == null) return null;
+    return (path: file.path!, bytes: file.bytes!);
+  }
+
+  /// Ask where to save an extracted attachment.
+  static Future<String?> pickAttachmentSave(String fileName) async {
+    return FilePicker.platform.saveFile(
+      dialogTitle: '保存附件',
+      fileName: fileName,
+    );
+  }
+
   static String displayName(String path) => path.split(Platform.pathSeparator).last;
 }
