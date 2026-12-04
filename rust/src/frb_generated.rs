@@ -1503,6 +1503,8 @@ impl SseDecode for crate::api::EntryDetail {
         let mut var_modified = <String>::sse_decode(deserializer);
         let mut var_historyCount = <i32>::sse_decode(deserializer);
         let mut var_hasTotp = <bool>::sse_decode(deserializer);
+        let mut var_expires = <bool>::sse_decode(deserializer);
+        let mut var_expiry = <String>::sse_decode(deserializer);
         return crate::api::EntryDetail {
             uuid: var_uuid,
             group_uuid: var_groupUuid,
@@ -1514,6 +1516,8 @@ impl SseDecode for crate::api::EntryDetail {
             modified: var_modified,
             history_count: var_historyCount,
             has_totp: var_hasTotp,
+            expires: var_expires,
+            expiry: var_expiry,
         };
     }
 }
@@ -2000,6 +2004,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::EntryDetail {
             self.modified.into_into_dart().into_dart(),
             self.history_count.into_into_dart().into_dart(),
             self.has_totp.into_into_dart().into_dart(),
+            self.expires.into_into_dart().into_dart(),
+            self.expiry.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2277,6 +2283,8 @@ impl SseEncode for crate::api::EntryDetail {
         <String>::sse_encode(self.modified, serializer);
         <i32>::sse_encode(self.history_count, serializer);
         <bool>::sse_encode(self.has_totp, serializer);
+        <bool>::sse_encode(self.expires, serializer);
+        <String>::sse_encode(self.expiry, serializer);
     }
 }
 

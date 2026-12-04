@@ -1571,8 +1571,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EntryDetail dco_decode_entry_detail(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return EntryDetail(
       uuid: dco_decode_String(arr[0]),
       groupUuid: dco_decode_String(arr[1]),
@@ -1584,6 +1584,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       modified: dco_decode_String(arr[7]),
       historyCount: dco_decode_i_32(arr[8]),
       hasTotp: dco_decode_bool(arr[9]),
+      expires: dco_decode_bool(arr[10]),
+      expiry: dco_decode_String(arr[11]),
     );
   }
 
@@ -1943,6 +1945,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_modified = sse_decode_String(deserializer);
     var var_historyCount = sse_decode_i_32(deserializer);
     var var_hasTotp = sse_decode_bool(deserializer);
+    var var_expires = sse_decode_bool(deserializer);
+    var var_expiry = sse_decode_String(deserializer);
     return EntryDetail(
       uuid: var_uuid,
       groupUuid: var_groupUuid,
@@ -1954,6 +1958,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       modified: var_modified,
       historyCount: var_historyCount,
       hasTotp: var_hasTotp,
+      expires: var_expires,
+      expiry: var_expiry,
     );
   }
 
@@ -2378,6 +2384,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.modified, serializer);
     sse_encode_i_32(self.historyCount, serializer);
     sse_encode_bool(self.hasTotp, serializer);
+    sse_encode_bool(self.expires, serializer);
+    sse_encode_String(self.expiry, serializer);
   }
 
   @protected

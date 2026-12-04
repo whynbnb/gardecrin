@@ -51,6 +51,8 @@ fn new_detail(title: &str) -> api::EntryDetail {
         modified: String::new(),
         history_count: 0,
         has_totp: false,
+        expires: false,
+        expiry: String::new(),
     }
 }
 

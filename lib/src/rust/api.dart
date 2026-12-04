@@ -341,6 +341,8 @@ class EntryDetail {
   final String modified;
   final int historyCount;
   final bool hasTotp;
+  final bool expires;
+  final String expiry;
 
   const EntryDetail({
     required this.uuid,
@@ -353,6 +355,8 @@ class EntryDetail {
     required this.modified,
     required this.historyCount,
     required this.hasTotp,
+    required this.expires,
+    required this.expiry,
   });
 
   @override
@@ -366,7 +370,9 @@ class EntryDetail {
       created.hashCode ^
       modified.hashCode ^
       historyCount.hashCode ^
-      hasTotp.hashCode;
+      hasTotp.hashCode ^
+      expires.hashCode ^
+      expiry.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -382,7 +388,9 @@ class EntryDetail {
           created == other.created &&
           modified == other.modified &&
           historyCount == other.historyCount &&
-          hasTotp == other.hasTotp;
+          hasTotp == other.hasTotp &&
+          expires == other.expires &&
+          expiry == other.expiry;
 }
 
 class EntryRow {

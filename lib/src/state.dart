@@ -311,6 +311,8 @@ class VaultController extends ChangeNotifier {
       modified: '',
       historyCount: 0,
       hasTotp: source.hasTotp,
+      expires: source.expires,
+      expiry: source.expiry,
     );
     final titleIndex = copy.fields.indexWhere((f) => f.key == 'Title');
     if (titleIndex >= 0) {

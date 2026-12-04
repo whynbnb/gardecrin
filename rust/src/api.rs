@@ -89,6 +89,8 @@ pub struct EntryDetail {
     pub modified: String,
     pub history_count: i32,
     pub has_totp: bool,
+    pub expires: bool,
+    pub expiry: String,
 }
 
 #[derive(Clone, Debug)]
@@ -374,6 +376,8 @@ fn entry_detail(db: &Database, group_uuid: &[u8; 16], entry: &Entry) -> EntryDet
         modified: entry.times.modified.clone(),
         history_count: entry.history.len() as i32,
         has_totp: totp::config_for_fields(&fields).is_some(),
+        expires: entry.times.expires.eq_ignore_ascii_case("true"),
+        expiry: entry.times.expiry.clone(),
     }
 }
 
@@ -407,6 +411,8 @@ fn apply_detail(entry: &mut Entry, detail: &EntryDetail) {
     }
     entry.icon_id = detail.icon_id as u32;
     entry.tags = detail.tags.clone();
+    entry.times.expires = if detail.expires { "True".into() } else { "False".into() };
+    entry.times.expiry = detail.expiry.clone();
     entry.times.touch();
 }
 

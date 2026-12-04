@@ -33,6 +33,8 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
   final List<_EditableField> _fields = [];
   int _iconId = 0;
   bool _saving = false;
+  bool _expires = false;
+  DateTime _expiry = DateTime.now().add(const Duration(days: 30));
 
   @override
   void initState() {
@@ -46,6 +48,10 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
     } else {
       _iconId = existing.iconId;
       _tagsController.text = existing.tags;
+      _expires = existing.expires;
+      if (existing.expiry.isNotEmpty) {
+        _expiry = DateTime.tryParse(existing.expiry) ?? _expiry;
+      }
       for (final field in existing.fields) {
         _fields.add(_EditableField(
           key: field.key,
@@ -84,6 +90,8 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
         modified: widget.existing?.modified ?? '',
         historyCount: widget.existing?.historyCount ?? 0,
         hasTotp: widget.existing?.hasTotp ?? false,
+        expires: _expires,
+        expiry: _expires ? _expiry.toUtc().toIso8601String() : '',
       );
       await widget.controller.upsertEntry(detail);
       if (mounted) Navigator.pop(context);
@@ -145,6 +153,36 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
           TextField(
             controller: _tagsController,
             decoration: const InputDecoration(labelText: '标签（以逗号分隔）', prefixIcon: Icon(Icons.label)),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  value: _expires,
+                  title: const Text('设置过期时间', style: TextStyle(fontSize: 13)),
+                  secondary: const Icon(Icons.event_busy_outlined),
+                  onChanged: (v) => setState(() => _expires = v),
+                ),
+                if (_expires)
+                  ListTile(
+                    title: Text(
+                      '到期：${_expiry.toLocal().toString().split('.').first}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    trailing: const Icon(Icons.calendar_today_outlined),
+                    onTap: () async {
+                      final date = await showDatePicker(
+                        context: context,
+                        initialDate: _expiry,
+                        firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                        lastDate: DateTime.now().add(const Duration(days: 3650)),
+                      );
+                      if (date != null) setState(() => _expiry = date);
+                    },
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           for (var i = 0; i < _fields.length; i++) _fieldTile(i),
