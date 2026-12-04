@@ -61,6 +61,38 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn advanced_search_scopes() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let mut a = new_detail("Alpha");
+    a.fields[1].value = "alice".into();
+    a.fields.push(api::FieldDto { key: "URL".into(), value: "https://alpha.example".into(), protected: false });
+    a.tags = "work,urgent".into();
+    api::create_entry(id.clone(), g.clone(), a).unwrap();
+    let mut b = new_detail("Beta");
+    b.fields[1].value = "bob".into();
+    b.fields.push(api::FieldDto { key: "URL".into(), value: "https://beta.example".into(), protected: false });
+    b.tags = "personal".into();
+    api::create_entry(id.clone(), g, b).unwrap();
+
+    let titles = api::list_entries(id.clone(), None, "title:alpha".into()).unwrap();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0].title, "Alpha");
+    let users = api::list_entries(id.clone(), None, "user:bob".into()).unwrap();
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].title, "Beta");
+    let tags = api::list_entries(id.clone(), None, "tag:urgent".into()).unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].title, "Alpha");
+    let and = api::list_entries(id.clone(), None, "user:alice title:alpha".into()).unwrap();
+    assert_eq!(and.len(), 1);
+    let none = api::list_entries(id.clone(), None, "user:alice title:beta".into()).unwrap();
+    assert!(none.is_empty());
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn field_references_resolve() {
     let (id, path) = create();
     let g = group_uuid(&id);

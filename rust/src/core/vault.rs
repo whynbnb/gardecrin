@@ -232,11 +232,55 @@ pub fn find_entries<'a>(
     group_filter: Option<&[u8; 16]>,
     query: &str,
 ) -> Vec<(&'a Group, &'a Entry)> {
-    let needle = query.trim().to_ascii_lowercase();
+    // Supported query syntax (space-separated terms are ANDed):
+    //   title:xxx  user:xxx  url:xxx  tag:xxx  notes:xxx  field:Key=Value
+    //   plain text searches all field values and tags.
+    let terms: Vec<(Option<String>, String)> = query
+        .trim()
+        .split_whitespace()
+        .filter_map(|token| {
+            if let Some((prefix, value)) = token.split_once(':') {
+                let key = prefix.to_ascii_lowercase();
+                if matches!(key.as_str(), "title" | "user" | "url" | "tag" | "notes" | "field") {
+                    return Some((Some(key), value.to_ascii_lowercase()));
+                }
+            }
+            Some((None, token.to_ascii_lowercase()))
+        })
+        .collect();
+
+    fn entry_matches(entry: &Entry, terms: &[(Option<String>, String)]) -> bool {
+        let get = |key: &str| -> String {
+            entry.fields.iter().find(|(k, _)| k.eq_ignore_ascii_case(key))
+                .map(|(_, v)| v.text.to_ascii_lowercase()).unwrap_or_default()
+        };
+        let all = entry.fields.iter().map(|(_, v)| v.text.to_ascii_lowercase())
+            .chain(std::iter::once(entry.tags.to_ascii_lowercase()))
+            .collect::<Vec<_>>().join(" ");
+        terms.iter().all(|(scope, needle)| {
+            if needle.is_empty() { return true; }
+            match scope.as_deref() {
+                Some("title") => get("Title").contains(needle),
+                Some("user") => entry.username().to_ascii_lowercase().contains(needle),
+                Some("url") => get("URL").contains(needle),
+                Some("tag") => entry.tags.to_ascii_lowercase().contains(needle),
+                Some("notes") => get("Notes").contains(needle),
+                Some("field") => {
+                    if let Some((k, v)) = needle.split_once('=') {
+                        get(k).contains(v)
+                    } else {
+                        all.contains(needle)
+                    }
+                }
+                _ => all.contains(needle),
+            }
+        })
+    }
+
     fn walk<'a>(
         group: &'a Group,
         filter: Option<&[u8; 16]>,
-        needle: &str,
+        terms: &[(Option<String>, String)],
         include: &mut bool,
         out: &mut Vec<(&'a Group, &'a Entry)>,
     ) {
@@ -248,26 +292,18 @@ pub fn find_entries<'a>(
         };
         if matches_group {
             for entry in &group.entries {
-                let haystack = entry
-                    .fields
-                    .iter()
-                    .map(|(_, v)| v.text.as_str())
-                    .chain(std::iter::once(entry.tags.as_str()))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-                    .to_ascii_lowercase();
-                if needle.is_empty() || haystack.contains(needle) {
+                if terms.is_empty() || entry_matches(entry, terms) {
                     out.push((group, entry));
                 }
             }
         }
         for child in &group.groups {
-            walk(child, filter, needle, include, out);
+            walk(child, filter, terms, include, out);
         }
     }
     let mut out = Vec::new();
     let mut include = group_filter.is_none();
-    walk(&db.root, group_filter, &needle, &mut include, &mut out);
+    walk(&db.root, group_filter, &terms, &mut include, &mut out);
     out
 }
 

@@ -191,7 +191,7 @@ class _TopBar extends StatelessWidget {
                   focusNode: searchFocus,
                   textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
-                    hintText: '搜索标题、用户名、网址、标签…',
+                    hintText: '搜索：标题、用户名、标签…（支持 title: / user: / tag: / url: / notes:）',
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     suffixIcon: search.text.isEmpty
                         ? Align(
