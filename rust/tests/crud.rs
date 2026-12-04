@@ -59,6 +59,26 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn health_report_detects_weak_and_reused() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let mut a = new_detail("Weak");
+    a.fields[2].value = "123".into();
+    api::create_entry(id.clone(), g.clone(), a).unwrap();
+    let mut b = new_detail("AlsoWeak");
+    b.fields[2].value = "123".into();
+    api::create_entry(id.clone(), g.clone(), b).unwrap();
+    api::create_entry(id.clone(), g, new_detail("Strong9!X")).unwrap();
+    let report = api::health_report(id.clone()).unwrap();
+    assert_eq!(report.total_entries, 3);
+    assert!(report.weak >= 2, "short numeric passwords should be weak");
+    assert_eq!(report.reused, 2, "same password used twice");
+    assert!(report.issues.iter().any(|i| i.kind == "reused"));
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn csv_import_and_html_export() {
     let (id, path) = create();
     let csv_path = std::env::temp_dir().join(format!("gardecrin-import-{}-{}.csv", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));

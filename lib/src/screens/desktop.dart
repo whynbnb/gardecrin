@@ -10,6 +10,7 @@ import '../state.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
+import '../widgets/health_dialog.dart';
 import '../widgets/recycle_bin_dialog.dart';
 import '../widgets/vault_switch.dart';
 
@@ -769,6 +770,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       onSelected: (_) => setState(() => c.autoLockDelay = Duration(minutes: minutes)),
                     );
                   }).toList(),
+                ),
+              ),
+              _SettingsSection(
+                title: '密码健康报告',
+                icon: Icons.health_and_safety_rounded,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonal(
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => HealthDialog(controller: c),
+                    ),
+                    child: const Text('生成报告'),
+                  ),
                 ),
               ),
               _SettingsSection(

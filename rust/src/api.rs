@@ -115,6 +115,25 @@ pub struct StrengthDto {
 }
 
 #[derive(Clone, Debug)]
+pub struct HealthIssue {
+    pub uuid: String,
+    pub title: String,
+    pub kind: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct HealthReport {
+    pub total_entries: i32,
+    pub weak: i32,
+    pub reused: i32,
+    pub expired: i32,
+    pub empty: i32,
+    pub no_username: i32,
+    pub issues: Vec<HealthIssue>,
+}
+
+#[derive(Clone, Debug)]
 pub struct GeneratorRequest {
     pub length: i32,
     pub lower: bool,
@@ -789,6 +808,74 @@ pub fn import_csv(id: String, path: String, target_group: Option<String>) -> Res
     Ok(count)
 }
 
+/// Analyze password health across all entries.
+#[flutter_rust_bridge::frb(sync)]
+pub fn health_report(id: String) -> Result<HealthReport, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    let vault = guard.get(&id)?;
+    use std::collections::HashMap;
+    let mut by_password: HashMap<String, Vec<String>> = HashMap::new();
+    let mut issues = Vec::new();
+    let (mut weak, mut reused, mut expired, mut empty, mut no_username) = (0, 0, 0, 0, 0);
+    let mut total = 0;
+    for (_group, entry) in vault::find_entries(&vault.database, None, "") {
+        total += 1;
+        let uuid = vault::uuid_string(&entry.uuid);
+        let title = entry.title().to_string();
+        let password = entry.get("Password").to_string();
+        if entry.username().is_empty() {
+            no_username += 1;
+            issues.push(HealthIssue {
+                uuid: uuid.clone(), title: title.clone(),
+                kind: "no_username".into(), detail: "未设置用户名".into(),
+            });
+        }
+        if is_expired(&entry.times) {
+            expired += 1;
+            issues.push(HealthIssue {
+                uuid: uuid.clone(), title: title.clone(),
+                kind: "expired".into(), detail: "条目已过期".into(),
+            });
+        }
+        if password.is_empty() {
+            empty += 1;
+            issues.push(HealthIssue {
+                uuid: uuid.clone(), title: title.clone(),
+                kind: "empty".into(), detail: "密码为空".into(),
+            });
+        } else {
+            let (score, label) = generator::strength(&password);
+            if score < 60 {
+                weak += 1;
+                issues.push(HealthIssue {
+                    uuid: uuid.clone(), title: title.clone(),
+                    kind: "weak".into(), detail: format!("密码强度：{label}"),
+                });
+            }
+            by_password.entry(password).or_default().push(uuid.clone());
+        }
+    }
+    for (_, uuids) in by_password {
+        if uuids.len() > 1 {
+            reused += uuids.len() as i32;
+            for uuid in uuids {
+                let title = vault::find_entries(&vault.database, None, "")
+                    .into_iter()
+                    .find(|(_, e)| vault::uuid_string(&e.uuid) == uuid)
+                    .map(|(_, e)| e.title().to_string())
+                    .unwrap_or_default();
+                issues.push(HealthIssue {
+                    uuid, title, kind: "reused".into(), detail: "密码被多个条目重复使用".into(),
+                });
+            }
+        }
+    }
+    Ok(HealthReport {
+        total_entries: total,
+        weak, reused, expired, empty, no_username,
+        issues,
+    })
+}
 /// Generate a printable HTML export of all entries.
 #[flutter_rust_bridge::frb(sync)]
 pub fn export_html(id: String) -> Result<String, String> {

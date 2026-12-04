@@ -297,6 +297,8 @@ class VaultController extends ChangeNotifier {
     });
   }
 
+  api.HealthReport healthReport() => api.healthReport(id: activeId!);
+
   Future<void> deleteEntry(String uuid, {bool recycle = true}) async {
     await _run(() async {
       await api.deleteEntry(id: activeId!, uuid: uuid, recycle: recycle);

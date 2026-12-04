@@ -63,6 +63,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GroupNode dco_decode_group_node(dynamic raw);
 
   @protected
+  HealthIssue dco_decode_health_issue(dynamic raw);
+
+  @protected
+  HealthReport dco_decode_health_report(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -85,6 +91,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GroupNode> dco_decode_list_group_node(dynamic raw);
+
+  @protected
+  List<HealthIssue> dco_decode_list_health_issue(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -166,6 +175,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GroupNode sse_decode_group_node(SseDeserializer deserializer);
 
   @protected
+  HealthIssue sse_decode_health_issue(SseDeserializer deserializer);
+
+  @protected
+  HealthReport sse_decode_health_report(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -190,6 +205,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GroupNode> sse_decode_list_group_node(SseDeserializer deserializer);
+
+  @protected
+  List<HealthIssue> sse_decode_list_health_issue(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -282,6 +300,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_group_node(GroupNode self, SseSerializer serializer);
 
   @protected
+  void sse_encode_health_issue(HealthIssue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_health_report(HealthReport self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -311,6 +335,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_group_node(
     List<GroupNode> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_health_issue(
+    List<HealthIssue> self,
     SseSerializer serializer,
   );
 

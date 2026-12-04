@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 157533950;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 357433726;
 
 // Section: executor
 
@@ -691,6 +691,36 @@ fn wire__crate__api__get_totp_impl(
             deserializer.end();
             transform_result_sse::<_, String>((move || {
                 let output_ok = crate::api::get_totp(api_id, api_uuid)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__health_report_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "health_report",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::health_report(api_id)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -1529,6 +1559,44 @@ impl SseDecode for crate::api::GroupNode {
     }
 }
 
+impl SseDecode for crate::api::HealthIssue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_uuid = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_detail = <String>::sse_decode(deserializer);
+        return crate::api::HealthIssue {
+            uuid: var_uuid,
+            title: var_title,
+            kind: var_kind,
+            detail: var_detail,
+        };
+    }
+}
+
+impl SseDecode for crate::api::HealthReport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_totalEntries = <i32>::sse_decode(deserializer);
+        let mut var_weak = <i32>::sse_decode(deserializer);
+        let mut var_reused = <i32>::sse_decode(deserializer);
+        let mut var_expired = <i32>::sse_decode(deserializer);
+        let mut var_empty = <i32>::sse_decode(deserializer);
+        let mut var_noUsername = <i32>::sse_decode(deserializer);
+        let mut var_issues = <Vec<crate::api::HealthIssue>>::sse_decode(deserializer);
+        return crate::api::HealthReport {
+            total_entries: var_totalEntries,
+            weak: var_weak,
+            reused: var_reused,
+            expired: var_expired,
+            empty: var_empty,
+            no_username: var_noUsername,
+            issues: var_issues,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1610,6 +1678,18 @@ impl SseDecode for Vec<crate::api::GroupNode> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::GroupNode>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::HealthIssue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::HealthIssue>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -1772,18 +1852,18 @@ fn pde_ffi_dispatcher_primary_impl(
         10 => wire__crate__api__delete_group_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__empty_recycle_bin_impl(port, ptr, rust_vec_len, data_len),
         16 => wire__crate__api__get_attachment_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__import_csv_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__merge_database_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__move_entry_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__open_database_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__rename_group_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__restore_from_recycle_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__restore_history_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__save_database_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__set_attachment_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__update_entry_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__verify_database_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__import_csv_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__init_app_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__merge_database_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__move_entry_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__open_database_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__rename_group_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__restore_from_recycle_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__restore_history_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__save_database_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__set_attachment_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__update_entry_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__verify_database_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1806,14 +1886,15 @@ fn pde_ffi_dispatcher_sync_impl(
         18 => wire__crate__api__get_entry_history_impl(ptr, rust_vec_len, data_len),
         19 => wire__crate__api__get_meta_impl(ptr, rust_vec_len, data_len),
         20 => wire__crate__api__get_totp_impl(ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__list_databases_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__list_entries_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__list_groups_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__list_recycle_bin_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__new_uuid_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__password_strength_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__supported_ciphers_impl(ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__supported_kdfs_impl(ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__health_report_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__list_databases_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__list_entries_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__list_groups_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__list_recycle_bin_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__new_uuid_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__password_strength_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__supported_ciphers_impl(ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__supported_kdfs_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1965,6 +2046,45 @@ impl flutter_rust_bridge::IntoDart for crate::api::GroupNode {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::GroupNode {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::GroupNode> for crate::api::GroupNode {
     fn into_into_dart(self) -> crate::api::GroupNode {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::HealthIssue {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.uuid.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.detail.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::HealthIssue {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::HealthIssue> for crate::api::HealthIssue {
+    fn into_into_dart(self) -> crate::api::HealthIssue {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::HealthReport {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.total_entries.into_into_dart().into_dart(),
+            self.weak.into_into_dart().into_dart(),
+            self.reused.into_into_dart().into_dart(),
+            self.expired.into_into_dart().into_dart(),
+            self.empty.into_into_dart().into_dart(),
+            self.no_username.into_into_dart().into_dart(),
+            self.issues.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::HealthReport {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::HealthReport> for crate::api::HealthReport {
+    fn into_into_dart(self) -> crate::api::HealthReport {
         self
     }
 }
@@ -2165,6 +2285,29 @@ impl SseEncode for crate::api::GroupNode {
     }
 }
 
+impl SseEncode for crate::api::HealthIssue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.uuid, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.detail, serializer);
+    }
+}
+
+impl SseEncode for crate::api::HealthReport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.total_entries, serializer);
+        <i32>::sse_encode(self.weak, serializer);
+        <i32>::sse_encode(self.reused, serializer);
+        <i32>::sse_encode(self.expired, serializer);
+        <i32>::sse_encode(self.empty, serializer);
+        <i32>::sse_encode(self.no_username, serializer);
+        <Vec<crate::api::HealthIssue>>::sse_encode(self.issues, serializer);
+    }
+}
+
 impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2235,6 +2378,16 @@ impl SseEncode for Vec<crate::api::GroupNode> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::GroupNode>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::HealthIssue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::HealthIssue>::sse_encode(item, serializer);
         }
     }
 }

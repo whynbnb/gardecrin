@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `info`, `is_expired`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 List<String> supportedKdfs() => RustLib.instance.api.crateApiSupportedKdfs();
 
@@ -234,6 +234,10 @@ Future<int> importCsv({
   path: path,
   targetGroup: targetGroup,
 );
+
+/// Analyze password health across all entries.
+HealthReport healthReport({required String id}) =>
+    RustLib.instance.api.crateApiHealthReport(id: id);
 
 /// Generate a printable HTML export of all entries.
 String exportHtml({required String id}) =>
@@ -528,6 +532,77 @@ class GroupNode {
           iconId == other.iconId &&
           depth == other.depth &&
           entryCount == other.entryCount;
+}
+
+class HealthIssue {
+  final String uuid;
+  final String title;
+  final String kind;
+  final String detail;
+
+  const HealthIssue({
+    required this.uuid,
+    required this.title,
+    required this.kind,
+    required this.detail,
+  });
+
+  @override
+  int get hashCode =>
+      uuid.hashCode ^ title.hashCode ^ kind.hashCode ^ detail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HealthIssue &&
+          runtimeType == other.runtimeType &&
+          uuid == other.uuid &&
+          title == other.title &&
+          kind == other.kind &&
+          detail == other.detail;
+}
+
+class HealthReport {
+  final int totalEntries;
+  final int weak;
+  final int reused;
+  final int expired;
+  final int empty;
+  final int noUsername;
+  final List<HealthIssue> issues;
+
+  const HealthReport({
+    required this.totalEntries,
+    required this.weak,
+    required this.reused,
+    required this.expired,
+    required this.empty,
+    required this.noUsername,
+    required this.issues,
+  });
+
+  @override
+  int get hashCode =>
+      totalEntries.hashCode ^
+      weak.hashCode ^
+      reused.hashCode ^
+      expired.hashCode ^
+      empty.hashCode ^
+      noUsername.hashCode ^
+      issues.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HealthReport &&
+          runtimeType == other.runtimeType &&
+          totalEntries == other.totalEntries &&
+          weak == other.weak &&
+          reused == other.reused &&
+          expired == other.expired &&
+          empty == other.empty &&
+          noUsername == other.noUsername &&
+          issues == other.issues;
 }
 
 class MetaInfo {
