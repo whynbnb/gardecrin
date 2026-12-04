@@ -75,11 +75,9 @@ class _DesktopShellState extends State<DesktopShell> {
           const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _focusSearch,
           const SingleActivator(LogicalKeyboardKey.keyK, control: true): _focusSearch,
         },
-        child: Focus(
-          autofocus: true,
-          child: Column(
-            children: [
-              ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
+        child: Column(
+          children: [
+            ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
               _TopBar(
                 controller: c,
                 search: _search,
@@ -120,7 +118,6 @@ class _DesktopShellState extends State<DesktopShell> {
             ],
           ),
         ),
-      ),
     );
   }
 }
