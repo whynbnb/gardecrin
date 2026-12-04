@@ -299,6 +299,26 @@ class VaultController extends ChangeNotifier {
 
   api.HealthReport healthReport() => api.healthReport(id: activeId!);
 
+  Future<void> cloneEntry(api.EntryDetail source, String titleSuffix) async {
+    final copy = api.EntryDetail(
+      uuid: '',
+      groupUuid: source.groupUuid,
+      iconId: source.iconId,
+      tags: source.tags,
+      fields: source.fields.map((f) => api.FieldDto(key: f.key, value: f.value, protected: f.protected)).toList(),
+      attachments: const [],
+      created: '',
+      modified: '',
+      historyCount: 0,
+      hasTotp: source.hasTotp,
+    );
+    final titleIndex = copy.fields.indexWhere((f) => f.key == 'Title');
+    if (titleIndex >= 0) {
+      copy.fields[titleIndex] = api.FieldDto(key: 'Title', value: '${copy.fields[titleIndex].value}$titleSuffix', protected: false);
+    }
+    await upsertEntry(copy, groupUuid: source.groupUuid);
+  }
+
   Future<void> saveAs(String path) async {
     await _run(() async {
       await api.saveDatabase(id: activeId!, path: path);

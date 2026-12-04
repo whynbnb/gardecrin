@@ -60,6 +60,23 @@ class _EntryDetailViewState extends State<EntryDetailView> {
     );
   }
 
+  Future<void> _clone() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('克隆条目'),
+        content: const Text('将创建一个内容相同的新条目，标题追加「(副本)」。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('克隆')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.controller.cloneEntry(widget.entry, ' (副本)');
+    }
+  }
+
   Future<void> _delete() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -90,7 +107,7 @@ class _EntryDetailViewState extends State<EntryDetailView> {
     final content = ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
       children: [
-        _HeaderCard(entry: entry, onEdit: _edit, onDelete: _delete, onMove: _move),
+        _HeaderCard(entry: entry, onEdit: _edit, onDelete: _delete, onMove: _move, onClone: _clone),
         if (totp != null) const SizedBox(height: 14),
         if (totp != null) _TotpCard(code: totp.code, secondsLeft: totp.secondsLeft),
         const SizedBox(height: 18),
@@ -117,6 +134,23 @@ class _EntryDetailViewState extends State<EntryDetailView> {
               label: '网址',
               value: fieldValue(entry, 'URL'),
               icon: Icons.link_rounded,
+              onTap: fieldValue(entry, 'URL').isEmpty
+                  ? null
+                  : () async {
+                      final url = fieldValue(entry, 'URL');
+                      try {
+                        if (Platform.isAndroid || Platform.isIOS) {
+                          await Clipboard.setData(ClipboardData(text: url));
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('网址已复制，请在浏览器打开')),
+                            );
+                          }
+                        } else {
+                          await AppPaths.openUrl(url);
+                        }
+                      } catch (_) {}
+                    },
             ),
           ],
         ),
@@ -253,8 +287,9 @@ class _HeaderCard extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onMove;
+  final VoidCallback onClone;
 
-  const _HeaderCard({required this.entry, required this.onEdit, required this.onDelete, required this.onMove});
+  const _HeaderCard({required this.entry, required this.onEdit, required this.onDelete, required this.onMove, required this.onClone});
 
   @override
   Widget build(BuildContext context) {
@@ -302,6 +337,13 @@ class _HeaderCard extends StatelessWidget {
             child: IconButton(
               icon: const Icon(Icons.copy_all_outlined, size: 19),
               onPressed: () => _copy(title),
+            ),
+          ),
+          Tooltip(
+            message: '克隆条目',
+            child: IconButton(
+              icon: const Icon(Icons.copy_rounded, size: 19),
+              onPressed: onClone,
             ),
           ),
           Tooltip(
