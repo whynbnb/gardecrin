@@ -311,6 +311,36 @@ fn is_expired(times: &Times) -> bool {
         .unwrap_or(false)
 }
 
+fn resolve_refs(value: &str, fields: &[(String, String)]) -> String {
+    if !value.contains("{REF:") {
+        return value.to_string();
+    }
+    let get = |key: &str| -> String {
+        let std_key = match key {
+            "U" => "UserName", "P" => "Password", "T" => "Title",
+            "URL" => "URL", "N" => "Notes",
+            _ => key,
+        };
+        fields.iter().find(|(k, _)| k == std_key).map(|(_, v)| v.clone()).unwrap_or_default()
+    };
+    let mut out = value.to_string();
+    // Replace repeatedly to handle nested references (bounded iterations).
+    for _ in 0..8 {
+        let start = match out.find("{REF:") { Some(i) => i, None => break };
+        let end = match out[start..].find('}') { Some(i) => start + i, None => break };
+        let spec = &out[start + 5..end];
+        let parts: Vec<&str> = spec.split(':').collect();
+        let replacement = match parts.len() {
+            1 => get(parts[0]),
+            2 => get(parts[1]),
+            3 => get(parts[2]),
+            _ => String::new(),
+        };
+        out.replace_range(start..=end, &replacement);
+    }
+    out
+}
+
 fn entry_detail(db: &Database, group_uuid: &[u8; 16], entry: &Entry) -> EntryDetail {
     let fields: Vec<(String, String)> = entry
         .fields
@@ -325,7 +355,11 @@ fn entry_detail(db: &Database, group_uuid: &[u8; 16], entry: &Entry) -> EntryDet
         fields: entry
             .fields
             .iter()
-            .map(|(k, v)| FieldDto { key: k.clone(), value: v.text.clone(), protected: v.protected })
+            .map(|(k, v)| FieldDto {
+                key: k.clone(),
+                value: resolve_refs(&v.text, &fields),
+                protected: v.protected,
+            })
             .collect(),
         attachments: entry
             .attachments

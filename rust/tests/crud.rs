@@ -59,6 +59,22 @@ fn value<'a>(detail: &'a api::EntryDetail, key: &str) -> &'a str {
 }
 
 #[test]
+fn field_references_resolve() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let mut detail = new_detail("RefTest");
+    detail.fields.push(api::FieldDto {
+        key: "Login".into(), value: "ref-user:{REF:U}|ref-pass:{REF:P}".into(), protected: false,
+    });
+    let uuid = api::create_entry(id.clone(), g, detail).unwrap();
+    let loaded = api::get_entry(id.clone(), uuid).unwrap();
+    let login = loaded.fields.iter().find(|f| f.key == "Login").unwrap().value.as_str();
+    assert_eq!(login, "ref-user:alice|ref-pass:secret");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn health_report_detects_weak_and_reused() {
     let (id, path) = create();
     let g = group_uuid(&id);
