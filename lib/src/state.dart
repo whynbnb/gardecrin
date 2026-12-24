@@ -38,6 +38,27 @@ class VaultController extends ChangeNotifier {
 
   String? get activeKeyfilePath => activePath == null ? null : registry.find(activePath!)?.keyfilePath;
 
+  /// Groups that are valid targets for moving/restoring entries (excludes the
+  /// recycle bin and its nested deleted-group subtree).
+  List<api.GroupNode> get selectableGroups {
+    final binUuid = meta?.recycleBinUuid;
+    if (binUuid == null || binUuid.isEmpty) return groups;
+    final out = <api.GroupNode>[];
+    int? binDepth;
+    for (final g in groups) {
+      if (binDepth != null) {
+        if (g.depth > binDepth) continue;
+        binDepth = null;
+      }
+      if (g.uuid == binUuid) {
+        binDepth = g.depth;
+        continue;
+      }
+      out.add(g);
+    }
+    return out;
+  }
+
   Future<void> initialize() async {
     await registry.load();
     if (_disposed) return;

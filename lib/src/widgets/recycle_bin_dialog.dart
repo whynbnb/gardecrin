@@ -114,11 +114,8 @@ class _RecycleBinDialogState extends State<RecycleBinDialog> {
   }
 
   Future<void> _restore(api.EntryRow row) async {
-    // Exclude the recycle bin itself (by UUID; its name is user-editable).
-    final binUuid = widget.controller.meta?.recycleBinUuid;
-    final groups = widget.controller.groups
-        .where((g) => g.uuid != binUuid && g.name != 'Recycle Bin')
-        .toList();
+    // Exclude the recycle bin and its nested deleted-group subtree.
+    final groups = widget.controller.selectableGroups;
     final chosen = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(

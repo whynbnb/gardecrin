@@ -13,6 +13,7 @@ class MoveEntryDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final groups = controller.selectableGroups;
     return AlertDialog(
       title: const Row(
         children: [
@@ -27,11 +28,9 @@ class MoveEntryDialog extends StatelessWidget {
           constraints: const BoxConstraints(maxHeight: 380),
           child: ListView.builder(
             shrinkWrap: true,
-            itemCount: controller.groups.where((g) => g.uuid != controller.meta?.recycleBinUuid).length,
+            itemCount: groups.length,
             itemBuilder: (context, index) {
-              final group = controller.groups
-                  .where((g) => g.uuid != controller.meta?.recycleBinUuid)
-                  .elementAt(index);
+              final group = groups[index];
               final active = group.uuid == entry.groupUuid;
               return ListTile(
                 leading: Icon(

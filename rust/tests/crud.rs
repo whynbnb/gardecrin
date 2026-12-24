@@ -769,3 +769,25 @@ fn disabling_recycle_bin_keeps_existing_bin_entries_hidden_from_root() {
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn recycle_bin_subtree_rejects_targets() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let bin = api::get_meta(id.clone()).unwrap().recycle_bin_uuid;
+    let sub = api::create_group(id.clone(), root.clone(), "TrashGroup".into()).unwrap();
+    api::create_entry(id.clone(), sub.clone(), new_detail("Nested")).unwrap();
+    api::delete_group(id.clone(), sub.clone()).unwrap();
+    // Find the deleted group now living under the recycle bin.
+    let groups = api::list_groups(id.clone()).unwrap();
+    let trash_group = groups.iter().find(|g| g.name == "TrashGroup").unwrap().clone();
+    let live = api::create_entry(id.clone(), root.clone(), new_detail("Live")).unwrap();
+    assert!(api::create_entry(id.clone(), trash_group.uuid.clone(), new_detail("Bad")).is_err());
+    assert!(api::move_entry(id.clone(), live.clone(), trash_group.uuid.clone()).is_err());
+    assert!(api::create_group(id.clone(), trash_group.uuid.clone(), "Child".into()).is_err());
+    let trash_entry = api::list_recycle_bin(id.clone()).unwrap();
+    assert_eq!(trash_entry.len(), 1);
+    assert!(api::restore_from_recycle(id.clone(), trash_entry[0].uuid.clone(), trash_group.uuid).is_err());
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
