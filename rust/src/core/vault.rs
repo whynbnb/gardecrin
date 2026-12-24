@@ -336,12 +336,8 @@ pub fn find_entries<'a>(
     }
     // Entries in the recycle bin are deleted entries: exclude them from
     // normal lists/search/reports/export, unless that subtree is explicitly
-    // selected (or the recycle bin is disabled).
-    let skip_bin = if db.meta.recycle_bin_enabled {
-        db.recycle_bin_uuid()
-    } else {
-        None
-    };
+    // selected. (The recycle bin group may still exist after it is disabled.)
+    let skip_bin = db.recycle_bin_uuid();
     let mut out = Vec::new();
     match group_filter {
         // Only walk the selected group subtree; siblings must never leak into
@@ -491,9 +487,13 @@ pub fn merge_custom_icons(target: &mut Database, source: &Database) {
 
 pub fn merge(target: &mut Database, source: &Database) -> usize {
     let mut changes = 0;
-    for deleted in &source.deleted_objects {
-        if !target.deleted_objects.contains(deleted) {
-            target.deleted_objects.push(deleted.clone());
+    for (uuid, time) in &source.deleted_objects {
+        if let Some(existing) = target.deleted_objects.iter_mut().find(|(u, _)| u == uuid) {
+            if time > &existing.1 {
+                existing.1 = time.clone();
+            }
+        } else {
+            target.deleted_objects.push((*uuid, time.clone()));
         }
     }
     // UUIDs still alive in the source tree (including recycle bin) must not be

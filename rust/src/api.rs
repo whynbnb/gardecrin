@@ -343,6 +343,16 @@ pub fn list_entries(id: String, group_uuid: Option<String>, query: String) -> Re
     Ok(rows)
 }
 
+fn mark_deleted(db: &mut Database, uuid: [u8; 16], time: &str) {
+    if let Some(existing) = db.deleted_objects.iter_mut().find(|(u, _)| *u == uuid) {
+        if time > existing.1.as_str() {
+            existing.1 = time.to_string();
+        }
+    } else {
+        db.deleted_objects.push((uuid, time.to_string()));
+    }
+}
+
 fn is_expired(times: &Times) -> bool {
     if times.expires != "True" || times.expiry.is_empty() {
         return false;
@@ -559,7 +569,7 @@ pub fn delete_entry(id: String, uuid: String, recycle: bool) -> Result<(), Strin
     };
     let removed = vault.database.root.remove_entry(&target).ok_or("entry not found")?;
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    vault.database.deleted_objects.push((target, now));
+    mark_deleted(&mut vault.database, target, &now);
     if let Some(bin_uuid) = bin_uuid {
         if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {
             bin.entries.push(removed);
@@ -692,7 +702,11 @@ pub fn delete_group(id: String, group_uuid: String) -> Result<(), String> {
             collect_deleted(child, now, out);
         }
     }
-    collect_deleted(&removed, &now, &mut vault.database.deleted_objects);
+    let mut deleted = Vec::new();
+    collect_deleted(&removed, &now, &mut deleted);
+    for (uuid, time) in deleted {
+        mark_deleted(&mut vault.database, uuid, &time);
+    }
     if let Some(bin_uuid) = bin_uuid {
         if bin_uuid != target {
             if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {

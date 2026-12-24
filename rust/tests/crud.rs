@@ -755,3 +755,17 @@ fn disabling_recycle_bin_makes_deletes_permanent() {
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn disabling_recycle_bin_keeps_existing_bin_entries_hidden_from_root() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let uuid = api::create_entry(id.clone(), root, new_detail("OldTrash")).unwrap();
+    api::delete_entry(id.clone(), uuid, true).unwrap();
+    let meta = api::get_meta(id.clone()).unwrap();
+    api::set_meta(id.clone(), meta.name, meta.description, meta.default_user_name, false, meta.history_max_items).unwrap();
+    assert!(api::list_entries(id.clone(), None, String::new()).unwrap().is_empty());
+    assert_eq!(api::list_entries(id.clone(), Some(meta.recycle_bin_uuid), String::new()).unwrap().len(), 1);
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
