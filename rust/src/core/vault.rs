@@ -177,12 +177,10 @@ impl VaultManager {
             std::fs::create_dir_all(parent).map_err(|e| format!("create directory: {e}"))?;
         }
         atomic_write(&target, &bytes)?;
-        if path.is_none() {
-            vault.path = target;
-        }
+        // Save As makes the new file the current vault file (matching KeePassXC);
+        // subsequent saves must not silently write to the old location.
+        vault.path = target;
         vault.dirty = false;
-        vault.database.meta.master_key_changed =
-            chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         Ok(())
     }
 
@@ -193,6 +191,8 @@ impl VaultManager {
             vault.password = password.to_string();
             vault.keyfile = keyfile;
             // extra_key (e.g. YubiKey challenge-response) is preserved.
+            vault.database.meta.master_key_changed =
+                chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
             vault.dirty = true;
         }
         self.save(id, None)

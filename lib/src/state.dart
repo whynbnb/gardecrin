@@ -380,8 +380,22 @@ class VaultController extends ChangeNotifier {
 
   Future<void> saveAs(String path) async {
     await _run(() async {
+      final oldPath = activePath;
+      final previous = oldPath == null ? null : registry.find(oldPath);
       await api.saveDatabase(id: activeId!, path: path);
-      if (activePath != null) await registry.touch(activePath!);
+      // The Rust session now points at the new file; keep registry/active path
+      // in sync so later saves and lock/unlock use the same location.
+      final info = api.listDatabases().where((v) => v.id == activeId).firstOrNull;
+      final record = await registry.addOrUpdate(
+        path: path,
+        name: info?.name ?? previous?.name ?? path.split(RegExp(r'[\\/]')).last,
+        keyfilePath: previous?.keyfilePath,
+        yubikeyChallenge: previous?.yubikeyChallenge,
+        yubikeySlot: previous?.yubikeySlot,
+      );
+      activePath = record.path;
+      vaults = api.listDatabases();
+      notifyListeners();
     });
   }
 

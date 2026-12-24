@@ -533,3 +533,27 @@ fn change_password_preserves_extra_hardware_key() {
     api::close_database(opened.id).unwrap();
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn save_as_switches_subsequent_saves_to_new_path() {
+    let (id, old_path) = create();
+    let new_path = temp_kdbx();
+    let g = group_uuid(&id);
+    api::create_entry(id.clone(), g.clone(), new_detail("BeforeCopy")).unwrap();
+    api::save_database(id.clone(), Some(new_path.to_string_lossy().into_owned())).unwrap();
+    api::create_entry(id.clone(), g, new_detail("AfterCopy")).unwrap();
+    api::save_database(id.clone(), None).unwrap();
+    api::close_database(id).unwrap();
+
+    let opened = api::open_database(api::OpenRequest {
+        path: new_path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+    }).unwrap();
+    let titles: Vec<String> = api::list_entries(opened.id.clone(), None, String::new()).unwrap().into_iter().map(|e| e.title).collect();
+    assert!(titles.contains(&"BeforeCopy".to_string()));
+    assert!(titles.contains(&"AfterCopy".to_string()), "later saves must go to the save-as path");
+    api::close_database(opened.id).unwrap();
+    let _ = std::fs::remove_file(&old_path);
+    let _ = std::fs::remove_file(&new_path);
+}
