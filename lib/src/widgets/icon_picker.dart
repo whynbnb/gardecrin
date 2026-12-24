@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -183,7 +182,12 @@ class _IconPickerDialogState extends State<IconPickerDialog> {
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: widget.currentCustomUuid == icon.uuid ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.4)),
                           ),
-                          child: Image.memory(base64Decode(icon.dataB64), fit: BoxFit.contain),
+                          child: Image.memory(
+                            base64Decode(icon.dataB64),
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Icon(Icons.broken_image_outlined, size: 18, color: scheme.onSurfaceVariant),
+                          ),
                         ),
                       ),
                   ],

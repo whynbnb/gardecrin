@@ -513,6 +513,9 @@ pub fn create_entry(id: String, group_uuid: String, detail: EntryDetail) -> Resu
     let uuid = {
         let vault = guard.get_mut(&id)?;
         let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+        if vault.database.meta.recycle_bin_enabled && vault.database.recycle_bin_uuid() == Some(target) {
+            return Err("cannot create entries directly in the recycle bin".into());
+        }
         let group = vault.database.root.find_group_mut(&target).ok_or("group not found")?;
         let mut entry = Entry::new();
         apply_detail(&mut entry, &detail);
@@ -563,6 +566,9 @@ pub fn move_entry(id: String, uuid: String, group_uuid: String) -> Result<(), St
     let vault = guard.get_mut(&id)?;
     let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
     let destination = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    if vault.database.meta.recycle_bin_enabled && vault.database.recycle_bin_uuid() == Some(destination) {
+        return Err("use delete to move an entry into the recycle bin".into());
+    }
     // Validate the destination before removing the entry; otherwise a bad
     // destination would silently drop the entry from the database.
     if vault.database.root.find_group(&destination).is_none() {
@@ -624,6 +630,9 @@ pub fn create_group(id: String, parent_uuid: String, name: String) -> Result<Str
     let uuid = {
         let vault = guard.get_mut(&id)?;
         let target = vault::parse_uuid(&parent_uuid).ok_or("invalid group uuid")?;
+        if vault.database.meta.recycle_bin_enabled && vault.database.recycle_bin_uuid() == Some(target) {
+            return Err("cannot create sub-groups inside the recycle bin".into());
+        }
         let mut group = Group::new(name);
         group.icon_id = 48;
         let uuid = vault::uuid_string(&group.uuid);

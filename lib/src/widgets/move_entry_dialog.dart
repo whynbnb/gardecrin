@@ -27,9 +27,11 @@ class MoveEntryDialog extends StatelessWidget {
           constraints: const BoxConstraints(maxHeight: 380),
           child: ListView.builder(
             shrinkWrap: true,
-            itemCount: controller.groups.length,
+            itemCount: controller.groups.where((g) => g.uuid != controller.meta?.recycleBinUuid).length,
             itemBuilder: (context, index) {
-              final group = controller.groups[index];
+              final group = controller.groups
+                  .where((g) => g.uuid != controller.meta?.recycleBinUuid)
+                  .elementAt(index);
               final active = group.uuid == entry.groupUuid;
               return ListTile(
                 leading: Icon(

@@ -256,7 +256,7 @@ pub fn mark_dirty(vault: &mut Vault) {
 
 pub fn collect_groups(db: &Database) -> Vec<(String, String, usize, usize)> {
     fn walk(group: &Group, depth: usize, out: &mut Vec<(String, String, usize, usize)>) {
-        out.push((uuid_string(&group.uuid), group.name.clone(), depth, group.entries.len()));
+        out.push((uuid_string(&group.uuid), group.name.clone(), depth, group.entry_count()));
         for child in &group.groups {
             walk(child, depth + 1, out);
         }

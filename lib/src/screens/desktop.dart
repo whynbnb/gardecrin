@@ -822,7 +822,10 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     return ChoiceChip(
                       label: Text('$minutes 分钟'),
                       selected: selected,
-                      onSelected: (_) => setState(() => c.autoLockDelay = Duration(minutes: minutes)),
+                      onSelected: (_) => setState(() {
+                        c.touch();
+                        c.setAutoLockDelay(Duration(minutes: minutes));
+                      }),
                     );
                   }).toList(),
                 ),

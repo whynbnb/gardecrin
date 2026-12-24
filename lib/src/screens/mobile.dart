@@ -364,7 +364,7 @@ class _MobileSettings extends StatelessWidget {
                 DropdownMenuItem(value: 30, child: Text('30')),
               ],
               onChanged: (v) {
-                if (v != null) c.autoLockDelay = Duration(minutes: v);
+                if (v != null) c.setAutoLockDelay(Duration(minutes: v));
               },
             ),
           ),

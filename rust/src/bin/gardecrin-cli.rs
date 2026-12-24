@@ -216,10 +216,20 @@ fn run() -> Result<(), String> {
                             }
                         }
                         "html" => {
+                            fn esc(s: &str) -> String {
+                                s.replace('&', "&amp;")
+                                    .replace('<', "&lt;")
+                                    .replace('>', "&gt;")
+                                    .replace('"', "&quot;")
+                            }
                             println!("<html><body><table><tr><th>Group</th><th>Title</th><th>UserName</th><th>Password</th><th>URL</th></tr>");
                             for g in &groups {
                                 for e in &g.entries {
-                                    println!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", g.name, e.title(), e.username(), e.get("Password"), e.get("URL"));
+                                    println!(
+                                        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                                        esc(&g.name), esc(e.title()), esc(e.username()),
+                                        esc(e.get("Password")), esc(e.get("URL"))
+                                    );
                                 }
                             }
                             println!("</table></body></html>");

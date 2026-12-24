@@ -667,3 +667,17 @@ fn recycle_bin_entries_excluded_from_normal_queries() {
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn recycle_bin_rejects_direct_entry_creation_moves_and_subgroups() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let bin = api::get_meta(id.clone()).unwrap().recycle_bin_uuid;
+    let uuid = api::create_entry(id.clone(), root.clone(), new_detail("Live")).unwrap();
+    assert!(api::create_entry(id.clone(), bin.clone(), new_detail("Nope")).is_err());
+    assert!(api::move_entry(id.clone(), uuid.clone(), bin.clone()).is_err());
+    assert!(api::create_group(id.clone(), bin, "Nope".into()).is_err());
+    assert_eq!(api::list_entries(id.clone(), None, String::new()).unwrap().len(), 1);
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}

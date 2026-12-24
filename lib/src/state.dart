@@ -274,8 +274,15 @@ class VaultController extends ChangeNotifier {
   Future<void> deleteGroup(String uuid) async {
     await _run(() async {
       await api.deleteGroup(id: activeId!, groupUuid: uuid);
-      if (selectedGroupUuid == uuid) selectedGroupUuid = null;
       groups = api.listGroups(id: activeId!);
+      // Deleting a group also deletes its subtree; clear a stale selection and
+      // the currently shown entry (which may have been in that subtree).
+      final selectedStillExists = selectedGroupUuid != null && groups.any((g) => g.uuid == selectedGroupUuid);
+      if (!selectedStillExists) {
+        selectedGroupUuid = groups.isNotEmpty ? groups.first.uuid : null;
+      }
+      detail = null;
+      totp = null;
       await loadEntries();
     });
   }
@@ -542,6 +549,11 @@ class VaultController extends ChangeNotifier {
 
   void touch() {
     _lastActivity = DateTime.now();
+  }
+
+  void setAutoLockDelay(Duration delay) {
+    autoLockDelay = delay;
+    notifyListeners();
   }
 
   void _startAutoLock() {
