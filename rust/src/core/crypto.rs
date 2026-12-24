@@ -196,13 +196,14 @@ impl ProtectedStream {
                 rc4: None,
             },
             InnerCipherKind::Salsa20 => {
-                let mut k = [0u8; 32];
-                k.copy_from_slice(&key[..32.min(key.len())]);
+                // Both KDBX3 and KDBX4 hash the stream key with SHA-256 before
+                // using it as the Salsa20 key.
+                let hash = Sha256::digest(key);
                 let iv = [0xE8, 0x30, 0x09, 0x4B, 0x97, 0x20, 0x5D, 0x2A];
                 Self {
                     kind,
                     salsa: Some(salsa20::Salsa20::new(
-                        GenericArray::from_slice(&k),
+                        GenericArray::from_slice(&hash),
                         GenericArray::from_slice(&iv),
                     )),
                     chacha: None,
@@ -229,10 +230,10 @@ impl ProtectedStream {
         }
     }
 
-    /// KDBX3 derives the protected-stream key by hashing the header value.
+    /// KDBX3 header field 8 is the protected-stream key; `new` performs the
+    /// cipher-specific hashing for both KDBX3 and KDBX4.
     pub fn kdbx3_key(kind: InnerCipherKind, protected_stream_key: &[u8]) -> Self {
-        let key = Sha256::digest(protected_stream_key);
-        Self::new(kind, &key)
+        Self::new(kind, protected_stream_key)
     }
 
     pub fn kind(&self) -> InnerCipherKind {
@@ -309,8 +310,8 @@ pub fn argon2_kdf(
     parallelism: u32,
 ) -> Result<[u8; 32], CryptoError> {
     let params = argon2::Params::new(
-        (memory_bytes / 1024).max(8) as u32,
-        iterations.max(1) as u32,
+        (memory_bytes / 1024).max(8).min(u32::MAX as u64) as u32,
+        iterations.max(1).min(u32::MAX as u64) as u32,
         parallelism.max(1),
         Some(32),
     )

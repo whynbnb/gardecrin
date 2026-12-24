@@ -155,3 +155,49 @@ fn kdbx3_attachment_roundtrip_and_interop() {
     let parsed = RefDatabase::open(&mut cursor, key);
     assert!(parsed.is_ok(), "keepass-rs should read our KDBX3: {:?}", parsed.err());
 }
+
+#[test]
+fn kdbx4_salsa20_inner_stream_roundtrip_and_interop() {
+    use rust_lib_gardecrin::core::crypto::InnerCipherKind;
+    let mut db = database(
+        Kdf::Argon2id { salt: vec![8u8; 32], memory: 16 * 1024 * 1024, iterations: 2, parallelism: 1, version: 0x13 },
+        OuterCipher::Aes256Cbc,
+        true,
+    );
+    db.inner_random_stream = InnerCipherKind::Salsa20;
+    let bytes = format::save(&db, "master-password", None).unwrap();
+    let opened = format::open(&bytes, "master-password", None).unwrap();
+    assert_eq!(opened.root.entries[0].get("Password"), "s3cr3t-密码");
+    let mut cursor = Cursor::new(bytes);
+    let key = DatabaseKey::new().with_password("master-password");
+    let parsed = RefDatabase::open(&mut cursor, key);
+    assert!(parsed.is_ok(), "keepass-rs should read KDBX4 Salsa20: {:?}", parsed.err());
+}
+
+#[test]
+fn totp_algorithm_names_and_timeotp_defaults() {
+    let fields = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    };
+    // KeePassXC's TimeOtp-* fields use names like HMAC-SHA-256 and may omit
+    // length/period, which default to 6/30.
+    let config = totp::config_for_fields(&fields(&[
+        ("TimeOtp-Secret-Base32", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
+        ("TimeOtp-Algorithm", "HMAC-SHA-256"),
+    ]))
+    .unwrap();
+    assert_eq!(config.digits, 6);
+    assert_eq!(config.period, 30);
+    // HMAC-SHA-256 with this 20-byte secret at counter 1, truncated to 6 digits.
+    assert_eq!(totp::totp(&config, 59), "247374");
+
+    let legacy = totp::config_for_fields(&fields(&[
+        ("TOTP Seed", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
+    ]))
+    .unwrap();
+    assert_eq!(legacy.digits, 6);
+    assert_eq!(legacy.period, 30);
+
+    assert!(totp::decode_base32("not-base32-1!").is_none());
+    assert!(totp::decode_base32("").is_none());
+}

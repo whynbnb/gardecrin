@@ -124,7 +124,7 @@ pub fn strength(text: &str) -> (u32, String) {
     if text.chars().any(|c| c.is_ascii_uppercase()) { classes += 1; }
     if text.chars().any(|c| c.is_ascii_digit()) { classes += 1; }
     if text.chars().any(|c| !c.is_ascii_alphanumeric()) { classes += 1; }
-    let entropy = (text.len() as f64) * (classes as f64 * 1.6 + 0.8);
+    let entropy = (text.chars().count() as f64) * (classes as f64 * 1.6 + 0.8);
     let score = entropy.clamp(0.0, 100.0) as u32;
     let label = match score {
         0..=35 => "弱",
