@@ -610,7 +610,9 @@ fn merge_applies_permanent_deletions_from_source() {
 #[test]
 fn csv_roundtrip_handles_quotes_commas_and_newlines() {
     let (source_id, source_path) = create();
-    let g = group_uuid(&source_id);
+    let root = group_uuid(&source_id);
+    let work = api::create_group(source_id.clone(), root, "Work".into()).unwrap();
+    let g = api::create_group(source_id.clone(), work, "Sub".into()).unwrap();
     let mut detail = new_detail("Hello, \"World\"");
     detail.fields.push(api::FieldDto { key: "URL".into(), value: "https://example.com/a,b".into(), protected: false });
     detail.fields.push(api::FieldDto { key: "Notes".into(), value: "line1\nline2, with comma".into(), protected: false });
@@ -624,6 +626,8 @@ fn csv_roundtrip_handles_quotes_commas_and_newlines() {
     assert_eq!(imported, 1);
     let rows = api::list_entries(target_id.clone(), None, String::new()).unwrap();
     assert_eq!(rows.len(), 1);
+    let sub = api::list_groups(target_id.clone()).unwrap().into_iter().find(|g| g.name == "Sub" && g.depth == 2).expect("nested group should be recreated");
+    assert_eq!(api::list_entries(target_id.clone(), Some(sub.uuid), String::new()).unwrap().len(), 1);
     let detail = api::get_entry(target_id.clone(), rows[0].uuid.clone()).unwrap();
     assert_eq!(value(&detail, "Title"), "Hello, \"World\"");
     assert_eq!(value(&detail, "URL"), "https://example.com/a,b");
@@ -644,6 +648,22 @@ fn dirty_flag_tracks_unsaved_changes() {
     assert!(api::database_dirty(id.clone()).unwrap());
     api::save_database(id.clone(), None).unwrap();
     assert!(!api::database_dirty(id.clone()).unwrap());
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn recycle_bin_entries_excluded_from_normal_queries() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let uuid = api::create_entry(id.clone(), root.clone(), new_detail("DeletedSecret")).unwrap();
+    api::delete_entry(id.clone(), uuid, true).unwrap();
+    assert!(api::list_entries(id.clone(), None, String::new()).unwrap().is_empty());
+    assert!(api::list_entries(id.clone(), Some(root), String::new()).unwrap().is_empty());
+    let bin_uuid = api::get_meta(id.clone()).unwrap().recycle_bin_uuid;
+    assert_eq!(api::list_entries(id.clone(), Some(bin_uuid.clone()), String::new()).unwrap().len(), 1);
+    assert!(!api::export_csv(id.clone()).unwrap().contains("DeletedSecret"));
+    assert!(api::delete_group(id.clone(), bin_uuid).is_err(), "recycle bin group must not be deletable");
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }

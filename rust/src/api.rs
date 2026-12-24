@@ -649,6 +649,9 @@ pub fn delete_group(id: String, group_uuid: String) -> Result<(), String> {
     let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get_mut(&id)?;
     let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    if vault.database.meta.recycle_bin_enabled && vault.database.recycle_bin_uuid() == Some(target) {
+        return Err("cannot delete the recycle bin group".into());
+    }
     let removed = vault.database.root.remove_group(&target).ok_or("group not found")?;
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     // KeePass records every group, entry and nested group removed with a
@@ -1124,9 +1127,16 @@ pub fn export_csv(id: String) -> Result<String, String> {
     let guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get(&id)?;
     let mut out = String::from("Group,Title,UserName,Password,URL,Notes\n");
+    let root_prefix = format!("/{}", vault.database.root.name);
     for (group, entry) in vault::find_entries(&vault.database, None, "") {
+        let full_path = vault::group_path(&vault.database, &group.uuid);
+        let group_column = full_path
+            .strip_prefix(&root_prefix)
+            .unwrap_or(&full_path)
+            .trim_start_matches('/')
+            .to_string();
         let row = [
-            group.name.clone(),
+            group_column,
             entry.title().to_string(),
             entry.username().to_string(),
             entry.get("Password").to_string(),
@@ -1428,7 +1438,7 @@ pub fn export_html(id: String) -> Result<String, String> {
     }
     for (group, entry) in vault::find_entries(&vault.database, None, "") {
         let row = [
-            group.name.clone(),
+            vault::group_path(&vault.database, &group.uuid),
             entry.title().to_string(),
             entry.username().to_string(),
             entry.get("Password").to_string(),

@@ -319,6 +319,7 @@ pub fn find_entries<'a>(
     fn collect<'a>(
         group: &'a Group,
         terms: &[(Option<String>, String)],
+        skip_bin: Option<[u8; 16]>,
         out: &mut Vec<(&'a Group, &'a Entry)>,
     ) {
         for entry in &group.entries {
@@ -327,19 +328,30 @@ pub fn find_entries<'a>(
             }
         }
         for child in &group.groups {
-            collect(child, terms, out);
+            if skip_bin == Some(child.uuid) {
+                continue;
+            }
+            collect(child, terms, skip_bin, out);
         }
     }
+    // Entries in the recycle bin are deleted entries: exclude them from
+    // normal lists/search/reports/export, unless that subtree is explicitly
+    // selected (or the recycle bin is disabled).
+    let skip_bin = if db.meta.recycle_bin_enabled {
+        db.recycle_bin_uuid()
+    } else {
+        None
+    };
     let mut out = Vec::new();
     match group_filter {
         // Only walk the selected group subtree; siblings must never leak into
         // the result (a previous shared flag caused exactly that).
         Some(target) => {
             if let Some(group) = db.root.find_group(target) {
-                collect(group, &terms, &mut out);
+                collect(group, &terms, skip_bin, &mut out);
             }
         }
-        None => collect(&db.root, &terms, &mut out),
+        None => collect(&db.root, &terms, skip_bin, &mut out),
     }
     out
 }
