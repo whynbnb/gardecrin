@@ -470,9 +470,68 @@ pub fn merge(target: &mut Database, source: &Database) -> usize {
             target.deleted_objects.push(deleted.clone());
         }
     }
+    // UUIDs still alive in the source tree (including recycle bin) must not be
+    // treated as permanent deletions.
+    fn live_uuids(group: &Group, out: &mut HashMap<[u8; 16], ()>) {
+        out.insert(group.uuid, ());
+        for e in &group.entries {
+            out.insert(e.uuid, ());
+        }
+        for g in &group.groups {
+            live_uuids(g, out);
+        }
+    }
+    let mut live = HashMap::new();
+    live_uuids(&source.root, &mut live);
+    let deletions: HashMap<[u8; 16], String> = source
+        .deleted_objects
+        .iter()
+        .filter(|(uuid, _)| !live.contains_key(uuid))
+        .cloned()
+        .collect();
+
     let kdbx4 = target.is_kdbx4();
-    let Database { root, attachments, .. } = target;
-    merge_group_tree(root, &source.root, attachments, kdbx4, &mut changes);
+    {
+        let Database { root, attachments, .. } = target;
+        merge_group_tree(root, &source.root, attachments, kdbx4, &mut changes);
+    }
+
+    fn deletion_wins(deletion: &str, modified: &str) -> bool {
+        match (
+            chrono::DateTime::parse_from_rfc3339(deletion),
+            chrono::DateTime::parse_from_rfc3339(modified),
+        ) {
+            (Ok(d), Ok(m)) => d >= m,
+            _ => true,
+        }
+    }
+    fn apply_deletions(
+        group: &mut Group,
+        deletions: &HashMap<[u8; 16], String>,
+        changes: &mut usize,
+    ) {
+        let before = group.entries.len();
+        group.entries.retain(|e| match deletions.get(&e.uuid) {
+            Some(time) => !deletion_wins(time, &e.times.modified),
+            None => true,
+        });
+        *changes += before - group.entries.len();
+        let before_groups = group.groups.len();
+        group.groups.retain_mut(|g| match deletions.get(&g.uuid) {
+            Some(time) if deletion_wins(time, &g.times.modified) => false,
+            _ => {
+                apply_deletions(g, deletions, changes);
+                true
+            }
+        });
+        *changes += before_groups - group.groups.len();
+    }
+    if !deletions.is_empty() {
+        apply_deletions(&mut target.root, &deletions, &mut changes);
+    }
+    if kdbx4 {
+        compact_attachments(target);
+    }
     changes
 }
 

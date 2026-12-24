@@ -577,3 +577,32 @@ fn recycle_bin_lists_and_restores_entries_from_deleted_groups() {
     let _ = std::fs::remove_file(&path);
 }
 
+
+#[test]
+fn merge_applies_permanent_deletions_from_source() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let uuid = api::create_entry(id.clone(), g, new_detail("ToDelete")).unwrap();
+    api::save_database(id.clone(), None).unwrap();
+
+    // Copy the saved vault and permanently delete the entry in the copy.
+    let source_path = temp_kdbx();
+    std::fs::copy(&path, &source_path).unwrap();
+    let source = api::open_database(api::OpenRequest {
+        path: source_path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+    }).unwrap();
+    let source_entries = api::list_entries(source.id.clone(), None, String::new()).unwrap();
+    let source_uuid = source_entries.iter().find(|e| e.uuid == uuid).unwrap().uuid.clone();
+    api::delete_entry(source.id.clone(), source_uuid, false).unwrap();
+    api::save_database(source.id.clone(), None).unwrap();
+    api::close_database(source.id).unwrap();
+
+    api::merge_database(id.clone(), source_path.to_string_lossy().into_owned(), "pw".into(), None).unwrap();
+    let remaining = api::list_entries(id.clone(), None, String::new()).unwrap();
+    assert!(remaining.is_empty(), "entry deleted in source must be removed on merge");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&source_path);
+}
