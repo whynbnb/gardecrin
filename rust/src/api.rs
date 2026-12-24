@@ -1223,36 +1223,63 @@ pub fn empty_recycle_bin(id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Parse a complete CSV document (RFC 4180 style: quoted fields may contain
+/// commas, doubled quotes and newlines).
+fn parse_csv(content: &str) -> Vec<Vec<String>> {
+    let mut records = Vec::new();
+    let mut record: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = content.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            if c == '"' {
+                if chars.peek() == Some(&'"') {
+                    field.push('"');
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
+            } else {
+                field.push(c);
+            }
+        } else {
+            match c {
+                '"' if field.is_empty() => quoted = true,
+                ',' => {
+                    record.push(std::mem::take(&mut field));
+                }
+                '\r' => {
+                    if chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    record.push(std::mem::take(&mut field));
+                    records.push(std::mem::take(&mut record));
+                }
+                '\n' => {
+                    record.push(std::mem::take(&mut field));
+                    records.push(std::mem::take(&mut record));
+                }
+                _ => field.push(c),
+            }
+        }
+    }
+    if !field.is_empty() || !record.is_empty() {
+        record.push(field);
+        records.push(record);
+    }
+    records
+        .into_iter()
+        .filter(|r| r.iter().any(|c| !c.trim().is_empty()))
+        .collect()
+}
+
 /// Parse a KeePassXC-style CSV file (Group,Title,UserName,Password,URL,Notes)
 /// and import its rows into the active database.
 pub fn import_csv(id: String, path: String, target_group: Option<String>) -> Result<i32, String> {
     let content = std::fs::read_to_string(&path).map_err(|e| format!("read csv: {e}"))?;
-    fn parse_line(line: &str) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut cur = String::new();
-        let mut quoted = false;
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c == '"' {
-                if quoted && chars.peek() == Some(&'"') {
-                    cur.push('"');
-                    chars.next();
-                } else {
-                    quoted = !quoted;
-                }
-            } else if c == ',' && !quoted {
-                out.push(cur.clone());
-                cur.clear();
-            } else {
-                cur.push(c);
-            }
-        }
-        out.push(cur);
-        out
-    }
-    let mut lines = content.lines().filter(|l| !l.trim().is_empty());
-    let header = lines.next().ok_or("empty csv")?;
-    let header = parse_line(header);
+    let mut records = parse_csv(content.strip_prefix('\u{feff}').unwrap_or(&content)).into_iter();
+    let header = records.next().ok_or("empty csv")?;
     let col = |name: &str| header.iter().position(|h| h.trim().eq_ignore_ascii_case(name));
     let (gi, ti, ui, pi, li, ni) = (
         col("Group"), col("Title"), col("UserName"),
@@ -1262,8 +1289,7 @@ pub fn import_csv(id: String, path: String, target_group: Option<String>) -> Res
     let vault = guard.get_mut(&id)?;
     let target = target_group.as_deref().and_then(vault::parse_uuid);
     let mut count = 0;
-    for line in lines {
-        let cells = parse_line(line);
+    for cells in records {
         let get = |idx: Option<usize>| -> String {
             idx.and_then(|i| cells.get(i)).cloned().unwrap_or_default()
         };
@@ -1315,7 +1341,7 @@ pub fn health_report(id: String) -> Result<HealthReport, String> {
     let guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get(&id)?;
     use std::collections::HashMap;
-    let mut by_password: HashMap<String, Vec<String>> = HashMap::new();
+    let mut by_password: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut issues = Vec::new();
     let (mut weak, mut reused, mut expired, mut empty, mut no_username) = (0, 0, 0, 0, 0);
     let mut common = 0;
@@ -1361,18 +1387,13 @@ pub fn health_report(id: String) -> Result<HealthReport, String> {
                     kind: "weak".into(), detail: format!("密码强度：{label}"),
                 });
             }
-            by_password.entry(password).or_default().push(uuid.clone());
+            by_password.entry(password).or_default().push((uuid.clone(), title.clone()));
         }
     }
-    for (_, uuids) in by_password {
-        if uuids.len() > 1 {
-            reused += uuids.len() as i32;
-            for uuid in uuids {
-                let title = vault::find_entries(&vault.database, None, "")
-                    .into_iter()
-                    .find(|(_, e)| vault::uuid_string(&e.uuid) == uuid)
-                    .map(|(_, e)| e.title().to_string())
-                    .unwrap_or_default();
+    for (_, items) in by_password {
+        if items.len() > 1 {
+            reused += items.len() as i32;
+            for (uuid, title) in items {
                 issues.push(HealthIssue {
                     uuid, title, kind: "reused".into(), detail: "密码被多个条目重复使用".into(),
                 });

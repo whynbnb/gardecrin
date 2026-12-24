@@ -606,3 +606,31 @@ fn merge_applies_permanent_deletions_from_source() {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&source_path);
 }
+
+#[test]
+fn csv_roundtrip_handles_quotes_commas_and_newlines() {
+    let (source_id, source_path) = create();
+    let g = group_uuid(&source_id);
+    let mut detail = new_detail("Hello, \"World\"");
+    detail.fields.push(api::FieldDto { key: "URL".into(), value: "https://example.com/a,b".into(), protected: false });
+    detail.fields.push(api::FieldDto { key: "Notes".into(), value: "line1\nline2, with comma".into(), protected: false });
+    api::create_entry(source_id.clone(), g, detail).unwrap();
+    let csv = api::export_csv(source_id.clone()).unwrap();
+    let csv_path = std::env::temp_dir().join(format!("gardecrin-csv-{}-{}.csv", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::write(&csv_path, csv).unwrap();
+
+    let (target_id, target_path) = create();
+    let imported = api::import_csv(target_id.clone(), csv_path.to_string_lossy().into_owned(), None).unwrap();
+    assert_eq!(imported, 1);
+    let rows = api::list_entries(target_id.clone(), None, String::new()).unwrap();
+    assert_eq!(rows.len(), 1);
+    let detail = api::get_entry(target_id.clone(), rows[0].uuid.clone()).unwrap();
+    assert_eq!(value(&detail, "Title"), "Hello, \"World\"");
+    assert_eq!(value(&detail, "URL"), "https://example.com/a,b");
+    assert_eq!(value(&detail, "Notes"), "line1\nline2, with comma");
+    api::close_database(target_id).unwrap();
+    api::close_database(source_id).unwrap();
+    let _ = std::fs::remove_file(&source_path);
+    let _ = std::fs::remove_file(&target_path);
+    let _ = std::fs::remove_file(&csv_path);
+}
