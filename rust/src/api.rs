@@ -321,9 +321,9 @@ pub fn list_entries(id: String, group_uuid: Option<String>, query: String) -> Re
                 uuid: vault::uuid_string(&entry.uuid),
                 group_uuid: vault::uuid_string(&group.uuid),
                 group_path: vault::group_path(&vault.database, &group.uuid),
-                title: entry.title().to_string(),
-                username: entry.username().to_string(),
-                url: entry.get("URL").to_string(),
+                title: resolve_refs(&vault.database, entry, entry.title()),
+                username: resolve_refs(&vault.database, entry, entry.username()),
+                url: resolve_refs(&vault.database, entry, entry.get("URL")),
                 tags: entry.tags.clone(),
                 icon_id: entry.icon_id as i32,
                 has_totp: totp::config_for_fields(&fields).is_some(),
@@ -344,29 +344,80 @@ fn is_expired(times: &Times) -> bool {
         .unwrap_or(false)
 }
 
-fn resolve_refs(value: &str, fields: &[(String, String)]) -> String {
+fn field_code(key: &str) -> &str {
+    match key {
+        "U" => "UserName",
+        "P" => "Password",
+        "T" => "Title",
+        "A" | "URL" => "URL",
+        "N" => "Notes",
+        other => other,
+    }
+}
+
+fn entry_field(entry: &Entry, key: &str) -> String {
+    if key.eq_ignore_ascii_case("I") {
+        return vault::uuid_string(&entry.uuid);
+    }
+    entry.get(field_code(key)).to_string()
+}
+
+fn resolve_refs(db: &Database, current: &Entry, value: &str) -> String {
     if !value.contains("{REF:") {
         return value.to_string();
     }
-    let get = |key: &str| -> String {
-        let std_key = match key {
-            "U" => "UserName", "P" => "Password", "T" => "Title",
-            "URL" => "URL", "N" => "Notes",
-            _ => key,
-        };
-        fields.iter().find(|(k, _)| k == std_key).map(|(_, v)| v.clone()).unwrap_or_default()
-    };
+    fn find_target<'a>(group: &'a Group, search_in: &str, needle: &str) -> Option<&'a Entry> {
+        let mut partial: Option<&'a Entry> = None;
+        fn walk<'a>(group: &'a Group, search_in: &str, needle: &str, partial: &mut Option<&'a Entry>) -> Option<&'a Entry> {
+            for e in &group.entries {
+                let matched = if search_in.eq_ignore_ascii_case("I") {
+                    vault::parse_uuid(needle).map(|u| u == e.uuid).unwrap_or(false)
+                        || vault::uuid_string(&e.uuid).eq_ignore_ascii_case(needle)
+                } else {
+                    let hay = entry_field(e, search_in);
+                    if hay.eq_ignore_ascii_case(needle) {
+                        return Some(e);
+                    }
+                    if partial.is_none() && hay.to_lowercase().contains(&needle.to_lowercase()) {
+                        *partial = Some(e);
+                    }
+                    false
+                };
+                if matched {
+                    return Some(e);
+                }
+            }
+            for g in &group.groups {
+                if let Some(found) = walk(g, search_in, needle, partial) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        walk(group, search_in, needle, &mut partial).or(partial)
+    }
+
     let mut out = value.to_string();
-    // Replace repeatedly to handle nested references (bounded iterations).
-    for _ in 0..8 {
+    // Repeated replacement handles references nested inside referenced fields.
+    for _ in 0..16 {
         let start = match out.find("{REF:") { Some(i) => i, None => break };
         let end = match out[start..].find('}') { Some(i) => start + i, None => break };
         let spec = &out[start + 5..end];
         let parts: Vec<&str> = spec.split(':').collect();
         let replacement = match parts.len() {
-            1 => get(parts[0]),
-            2 => get(parts[1]),
-            3 => get(parts[2]),
+            1 => entry_field(current, parts[0]),
+            2 => {
+                let (wanted, search_in) = match parts[0].split_once('@') {
+                    Some((wanted, search_in)) => (wanted, search_in),
+                    None => (parts[0], "I"),
+                };
+                find_target(&db.root, search_in, parts[1])
+                    .map(|e| entry_field(e, wanted))
+                    .unwrap_or_default()
+            }
+            3 => find_target(&db.root, parts[1], parts[2])
+                .map(|e| entry_field(e, parts[0]))
+                .unwrap_or_default(),
             _ => String::new(),
         };
         out.replace_range(start..=end, &replacement);
@@ -390,7 +441,7 @@ fn entry_detail(db: &Database, group_uuid: &[u8; 16], entry: &Entry) -> EntryDet
             .iter()
             .map(|(k, v)| FieldDto {
                 key: k.clone(),
-                value: resolve_refs(&v.text, &fields),
+                value: resolve_refs(db, entry, &v.text),
                 protected: v.protected,
             })
             .collect(),

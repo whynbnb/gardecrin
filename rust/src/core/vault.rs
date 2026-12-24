@@ -317,33 +317,31 @@ pub fn find_entries<'a>(
         })
     }
 
-    fn walk<'a>(
+    fn collect<'a>(
         group: &'a Group,
-        filter: Option<&[u8; 16]>,
         terms: &[(Option<String>, String)],
-        include: &mut bool,
         out: &mut Vec<(&'a Group, &'a Entry)>,
     ) {
-        let matches_group = if let Some(target) = filter {
-            if &group.uuid == target { *include = true; }
-            *include
-        } else {
-            true
-        };
-        if matches_group {
-            for entry in &group.entries {
-                if terms.is_empty() || entry_matches(entry, terms) {
-                    out.push((group, entry));
-                }
+        for entry in &group.entries {
+            if terms.is_empty() || entry_matches(entry, terms) {
+                out.push((group, entry));
             }
         }
         for child in &group.groups {
-            walk(child, filter, terms, include, out);
+            collect(child, terms, out);
         }
     }
     let mut out = Vec::new();
-    let mut include = group_filter.is_none();
-    walk(&db.root, group_filter, &terms, &mut include, &mut out);
+    match group_filter {
+        // Only walk the selected group subtree; siblings must never leak into
+        // the result (a previous shared flag caused exactly that).
+        Some(target) => {
+            if let Some(group) = db.root.find_group(target) {
+                collect(group, &terms, &mut out);
+            }
+        }
+        None => collect(&db.root, &terms, &mut out),
+    }
     out
 }
 

@@ -323,3 +323,44 @@ fn create_database_refuses_to_overwrite_existing_file() {
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn group_filter_does_not_include_sibling_groups() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let a = api::create_group(id.clone(), root.clone(), "A".into()).unwrap();
+    let b = api::create_group(id.clone(), root, "B".into()).unwrap();
+    api::create_entry(id.clone(), a.clone(), new_detail("InA")).unwrap();
+    api::create_entry(id.clone(), b.clone(), new_detail("InB")).unwrap();
+
+    let in_a = api::list_entries(id.clone(), Some(a), String::new()).unwrap();
+    assert_eq!(in_a.len(), 1);
+    assert_eq!(in_a[0].title, "InA");
+    let in_b = api::list_entries(id.clone(), Some(b), String::new()).unwrap();
+    assert_eq!(in_b.len(), 1);
+    assert_eq!(in_b[0].title, "InB");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn cross_entry_references_resolve() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let target = api::create_entry(id.clone(), root.clone(), new_detail("Target")).unwrap();
+    let mut detail = new_detail("Referrer");
+    detail.fields.push(api::FieldDto {
+        key: "Login".into(),
+        value: format!(
+            "by-uuid:{{REF:U@I:{}}} by-title:{{REF:P@T:Target}}",
+            target.replace('-', "")
+        ),
+        protected: false,
+    });
+    let referrer = api::create_entry(id.clone(), root, detail).unwrap();
+    let loaded = api::get_entry(id.clone(), referrer).unwrap();
+    let login = loaded.fields.iter().find(|f| f.key == "Login").unwrap().value.as_str();
+    assert_eq!(login, "by-uuid:alice by-title:secret");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
