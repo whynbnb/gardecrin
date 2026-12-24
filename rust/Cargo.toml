@@ -35,5 +35,9 @@ hidapi = "2.6"
 keepass = "0.9"
 ssh-key = { version = "0.6", features = ["alloc", "std", "ed25519", "rsa"] }
 
+[profile.release]
+debug = false
+strip = "symbols"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
