@@ -333,6 +333,12 @@ pub fn parse_database(xml: &str, stream: &mut ProtectedStream) -> Result<(Meta, 
 fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
+        let code = c as u32;
+        // XML 1.0 forbids most control characters; emitting them verbatim
+        // produces a file neither we nor KeePass can parse.
+        if code < 0x20 && c != '\t' && c != '\n' && c != '\r' {
+            continue;
+        }
         match c {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),

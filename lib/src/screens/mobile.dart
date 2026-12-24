@@ -43,9 +43,11 @@ class _MobileShellState extends State<MobileShell> {
   Future<void> _openDetail(String uuid) async {
     await widget.controller.openEntry(uuid);
     if (!mounted) return;
+    final detail = widget.controller.detail;
+    if (detail == null || detail.uuid != uuid) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => EntryDetailView(controller: widget.controller, entry: widget.controller.detail!),
+        builder: (_) => EntryDetailView(controller: widget.controller, entry: detail),
       ),
     );
   }

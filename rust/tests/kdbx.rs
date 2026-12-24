@@ -201,3 +201,17 @@ fn totp_algorithm_names_and_timeotp_defaults() {
     assert!(totp::decode_base32("not-base32-1!").is_none());
     assert!(totp::decode_base32("").is_none());
 }
+
+#[test]
+fn invalid_xml_control_characters_are_dropped() {
+    let mut db = database(
+        Kdf::Aes { seed: vec![5u8; 32], rounds: 6000 },
+        OuterCipher::Aes256Cbc,
+        true,
+    );
+    db.root.entries[0].set("Title", "bad\u{0001}title".into(), None);
+    let bytes = format::save(&db, "master-password", None).unwrap();
+    let opened = format::open(&bytes, "master-password", None).unwrap();
+    assert_eq!(opened.root.entries[0].title(), "badtitle");
+    assert!(format::verify_key(&bytes, "master-password", None));
+}

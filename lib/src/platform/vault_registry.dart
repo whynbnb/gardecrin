@@ -105,6 +105,7 @@ class VaultRegistry {
   Future<void> save() async {
     final file = await _file;
     await file.parent.create(recursive: true);
+    _records.sort((a, b) => b.lastOpened.compareTo(a.lastOpened));
     final content = jsonEncode(_records.map((r) => r.toJson()).toList());
     // Write atomically so a crash mid-write cannot wipe the registry.
     final tmp = File('${file.path}.tmp');

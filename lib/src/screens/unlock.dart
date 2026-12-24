@@ -40,9 +40,15 @@ class _UnlockScreenState extends State<UnlockScreen> {
   @override
   void initState() {
     super.initState();
+    // Rebuild so the confirm-password field and strength meter react to typing.
+    _passwordController.addListener(_onPasswordChanged);
     _biometric.isAvailable.then((available) {
       if (mounted) setState(() => _biometricAvailable = available);
     });
+  }
+
+  void _onPasswordChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -61,6 +67,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
       _pathController.text = path ?? '';
       _keyfilePath = keyfile;
       _passwordController.clear();
+      _confirmController.clear();
       _obscure = true;
     });
   }
