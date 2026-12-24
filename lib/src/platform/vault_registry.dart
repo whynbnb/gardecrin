@@ -13,19 +13,37 @@ class VaultRecord {
   final String? keyfilePath;
   final DateTime lastOpened;
 
+  /// Non-secret YubiKey enrollment parameters: the same challenge must be
+  /// sent to the YubiKey on every unlock to reproduce the same HMAC response.
+  final String? yubikeyChallenge;
+  final int? yubikeySlot;
+
   const VaultRecord({
     required this.path,
     required this.name,
     this.keyfilePath,
     required this.lastOpened,
+    this.yubikeyChallenge,
+    this.yubikeySlot,
   });
 
-  VaultRecord copyWith({String? path, String? name, String? keyfilePath, DateTime? lastOpened}) {
+  bool get hasYubiKey => yubikeyChallenge != null && yubikeyChallenge!.isNotEmpty;
+
+  VaultRecord copyWith({
+    String? path,
+    String? name,
+    String? keyfilePath,
+    DateTime? lastOpened,
+    String? yubikeyChallenge,
+    int? yubikeySlot,
+  }) {
     return VaultRecord(
       path: path ?? this.path,
       name: name ?? this.name,
       keyfilePath: keyfilePath ?? this.keyfilePath,
       lastOpened: lastOpened ?? this.lastOpened,
+      yubikeyChallenge: yubikeyChallenge ?? this.yubikeyChallenge,
+      yubikeySlot: yubikeySlot ?? this.yubikeySlot,
     );
   }
 
@@ -34,14 +52,23 @@ class VaultRecord {
         'name': name,
         'keyfilePath': keyfilePath,
         'lastOpened': lastOpened.toIso8601String(),
+        'yubikeyChallenge': yubikeyChallenge,
+        'yubikeySlot': yubikeySlot,
       };
 
-  static VaultRecord fromJson(Map<String, dynamic> json) => VaultRecord(
-        path: json['path'] as String,
-        name: json['name'] as String? ?? '',
-        keyfilePath: json['keyfilePath'] as String?,
-        lastOpened: DateTime.tryParse(json['lastOpened'] as String? ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
-      );
+  static VaultRecord? fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final path = value['path'];
+    if (path is! String || path.isEmpty) return null;
+    return VaultRecord(
+      path: path,
+      name: value['name'] as String? ?? '',
+      keyfilePath: value['keyfilePath'] as String?,
+      lastOpened: DateTime.tryParse(value['lastOpened'] as String? ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
+      yubikeyChallenge: value['yubikeyChallenge'] as String?,
+      yubikeySlot: value['yubikeySlot'] as int?,
+    );
+  }
 }
 
 class VaultRegistry {
@@ -66,11 +93,9 @@ class VaultRegistry {
         _records = [];
         return;
       }
-      _records = decoded
-          .whereType<Map<String, dynamic>>()
-          .map(VaultRecord.fromJson)
-          .where((r) => r.path.isNotEmpty)
-          .toList();
+      // Skip malformed entries individually instead of discarding every
+      // registered vault when one record is corrupted.
+      _records = decoded.map(VaultRecord.fromJson).whereType<VaultRecord>().toList();
       _records.sort((a, b) => b.lastOpened.compareTo(a.lastOpened));
     } catch (_) {
       _records = [];
@@ -80,7 +105,18 @@ class VaultRegistry {
   Future<void> save() async {
     final file = await _file;
     await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode(_records.map((r) => r.toJson()).toList()));
+    final content = jsonEncode(_records.map((r) => r.toJson()).toList());
+    // Write atomically so a crash mid-write cannot wipe the registry.
+    final tmp = File('${file.path}.tmp');
+    try {
+      await tmp.writeAsString(content, flush: true);
+      await tmp.rename(file.path);
+    } catch (_) {
+      await file.writeAsString(content, flush: true);
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+    }
   }
 
   VaultRecord? find(String path) {
@@ -94,6 +130,8 @@ class VaultRegistry {
     required String path,
     required String name,
     String? keyfilePath,
+    String? yubikeyChallenge,
+    int? yubikeySlot,
   }) async {
     final existing = find(path);
     final record = VaultRecord(
@@ -101,6 +139,8 @@ class VaultRegistry {
       name: name.isEmpty ? path.split(Platform.pathSeparator).last : name,
       keyfilePath: keyfilePath,
       lastOpened: DateTime.now(),
+      yubikeyChallenge: yubikeyChallenge ?? existing?.yubikeyChallenge,
+      yubikeySlot: yubikeySlot ?? existing?.yubikeySlot,
     );
     if (existing != null) {
       final index = _records.indexOf(existing);
@@ -110,6 +150,14 @@ class VaultRegistry {
     }
     await save();
     return record;
+  }
+
+  Future<void> setYubiKey(String path, String challenge, int slot) async {
+    final existing = find(path);
+    if (existing == null) return;
+    final index = _records.indexOf(existing);
+    _records[index] = existing.copyWith(yubikeyChallenge: challenge, yubikeySlot: slot);
+    await save();
   }
 
   Future<void> touch(String path) async {

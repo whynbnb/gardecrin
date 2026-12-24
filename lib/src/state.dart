@@ -314,7 +314,14 @@ class VaultController extends ChangeNotifier {
 
   api.HealthReport healthReport() => api.healthReport(id: activeId!);
 
-  Future<void> openWithYubiKey(String path, String password, String? keyfilePath, String keyHex) async {
+  Future<void> openWithYubiKey(
+    String path,
+    String password,
+    String? keyfilePath,
+    String keyHex, {
+    required String challengeHex,
+    required int slot,
+  }) async {
     await _run(() async {
       await _closeActiveSession();
       final info = await api.yubikeyOpenDatabase(
@@ -325,12 +332,27 @@ class VaultController extends ChangeNotifier {
         path: path,
         name: info.name.isNotEmpty ? info.name : path.split(RegExp(r'[\\/]')).last,
         keyfilePath: keyfilePath,
+        yubikeyChallenge: challengeHex,
+        yubikeySlot: slot,
       );
       activeId = info.id;
       activePath = record.path;
       vaults = api.listDatabases();
       await _loadWorkspace();
     });
+  }
+
+  /// Add YubiKey challenge-response protection to the currently unlocked vault.
+  Future<bool> enrollYubiKey(int slot, String challengeHex) async {
+    final ok = await _run(() async {
+      await api.yubikeyEnroll(id: activeId!, slot: slot, challengeHex: challengeHex);
+      return true;
+    });
+    if (ok == true && activePath != null) {
+      await registry.setYubiKey(activePath!, challengeHex, slot);
+      notifyListeners();
+    }
+    return ok == true;
   }
 
   Future<void> cloneEntry(api.EntryDetail source, String titleSuffix) async {

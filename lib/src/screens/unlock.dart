@@ -6,6 +6,7 @@ import '../platform/vault_registry.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
 import '../widgets/common.dart';
+import '../widgets/yubikey_dialog.dart';
 
 /// Entry point for choosing a database. Registered databases are listed for
 /// quick unlock; adding or creating always requires an explicit path choice.
@@ -115,6 +116,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
         ],
       ),
     );
+    passwordController.dispose();
     if (password == null) return;
     await widget.controller.unlockRecord(record, password);
   }
@@ -301,6 +303,18 @@ class _UnlockScreenState extends State<UnlockScreen> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => showDialog(
+                            context: context,
+                            builder: (_) => YubiKeyDialog(controller: c),
+                          ),
+                          icon: const Icon(Icons.security_rounded, size: 18),
+                          label: const Text('使用 YubiKey 解锁'),
+                        ),
                       ),
                     ] else ...[
                       SegmentedButton<bool>(

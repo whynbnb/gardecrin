@@ -11,7 +11,10 @@ pub struct Vault {
     pub id: String,
     pub path: PathBuf,
     pub database: Database,
+    /// Keyfile key component only (without any extra hardware key).
     pub keyfile: Option<Vec<u8>>,
+    /// Extra key component such as a YubiKey challenge-response derived key.
+    pub extra_key: Option<Vec<u8>>,
     pub password: String,
     pub dirty: bool,
 }
@@ -72,21 +75,15 @@ impl VaultManager {
 
     pub fn open_with_extra(&mut self, path: &Path, password: &str, keyfile_path: Option<&Path>, extra: Option<&[u8]>) -> Result<String, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("read database: {e}"))?;
-        let mut keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
-        // A YubiKey response is appended to the keyfile bytes so every later
-        // save/change-password uses the same composite key.
-        if let Some(e) = extra {
-            keyfile = Some(match keyfile {
-                Some(mut k) => { k.extend_from_slice(e); k }
-                None => e.to_vec(),
-            });
-        }
-        let database = format::open(&bytes, password, keyfile.clone())?;
+        let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        let extra_key = extra.map(|e| e.to_vec());
+        let database = format::open_with_extra(&bytes, password, keyfile.clone(), extra)?;
         let id = self.insert(Vault {
             id: String::new(),
             path: path.to_path_buf(),
             database,
             keyfile,
+            extra_key,
             password: password.to_string(),
             dirty: false,
         });
@@ -151,20 +148,16 @@ impl VaultManager {
             _ => OuterCipher::Aes256Cbc,
         };
         let database = Database::new(name, kdf, cipher);
-        let mut keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
-        if let Some(e) = extra {
-            keyfile = Some(match keyfile {
-                Some(mut k) => { k.extend_from_slice(e); k }
-                None => e.to_vec(),
-            });
-        }
-        let bytes = format::save(&database, password, keyfile.clone())?;
+        let keyfile = keyfile_path.map(keyfile::read_keyfile).transpose()?;
+        let extra_key = extra.map(|e| e.to_vec());
+        let bytes = format::save_with_extra(&database, password, keyfile.clone(), extra)?;
         atomic_write(path, &bytes)?;
         let id = self.insert(Vault {
             id: String::new(),
             path: path.to_path_buf(),
             database,
             keyfile,
+            extra_key,
             password: password.to_string(),
             dirty: false,
         });
@@ -173,7 +166,12 @@ impl VaultManager {
 
     pub fn save(&mut self, id: &str, path: Option<&Path>) -> Result<(), String> {
         let vault = self.get_mut(id)?;
-        let bytes = format::save(&vault.database, &vault.password, vault.keyfile.clone())?;
+        let bytes = format::save_with_extra(
+            &vault.database,
+            &vault.password,
+            vault.keyfile.clone(),
+            vault.extra_key.as_deref(),
+        )?;
         let target = path.map(Path::to_path_buf).unwrap_or_else(|| vault.path.clone());
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("create directory: {e}"))?;
@@ -194,6 +192,7 @@ impl VaultManager {
             let vault = self.get_mut(id)?;
             vault.password = password.to_string();
             vault.keyfile = keyfile;
+            // extra_key (e.g. YubiKey challenge-response) is preserved.
             vault.dirty = true;
         }
         self.save(id, None)

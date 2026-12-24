@@ -7,7 +7,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `info`, `is_expired`, `resolve_refs`
+// These functions are ignored because they are not marked as `pub`: `_unused_cipher`, `_unused_crypto`, `_unused_guard`, `apply_detail`, `entry_detail`, `entry_field`, `field_code`, `info`, `is_expired`, `resolve_refs`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 List<String> supportedKdfs() => RustLib.instance.api.crateApiSupportedKdfs();
@@ -268,6 +268,19 @@ Future<VaultInfo> yubikeyCreateDatabase({
   keyHex: keyHex,
 );
 
+/// Configure the currently unlocked database so it additionally requires the
+/// YubiKey HMAC-SHA1 response for the given slot/challenge. The challenge must
+/// be reused for later unlocks (persist it with the vault record).
+Future<void> yubikeyEnroll({
+  required String id,
+  required int slot,
+  required String challengeHex,
+}) => RustLib.instance.api.crateApiYubikeyEnroll(
+  id: id,
+  slot: slot,
+  challengeHex: challengeHex,
+);
+
 /// Whether the Secret Service CLI (secret-tool) is available.
 bool secretServiceAvailable() =>
     RustLib.instance.api.crateApiSecretServiceAvailable();
@@ -292,7 +305,7 @@ Future<void> exportGroup({
   password: password,
 );
 
-/// Import a shared KDBX into the active database as a new group.
+/// Import (or re-sync) a shared KDBX group into the active database.
 Future<String> importGroup({
   required String id,
   required String path,

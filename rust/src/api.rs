@@ -991,6 +991,32 @@ pub fn yubikey_create_database(req: CreateRequest, key_hex: String) -> Result<Va
     Ok(info(guard.get(&id)?))
 }
 
+/// Configure the currently unlocked database so it additionally requires the
+/// YubiKey HMAC-SHA1 response for the given slot/challenge. The challenge must
+/// be reused for later unlocks (persist it with the vault record).
+pub fn yubikey_enroll(id: String, slot: u8, challenge_hex: String) -> Result<(), String> {
+    let challenge = hex::decode(&challenge_hex).map_err(|e| format!("invalid challenge: {e}"))?;
+    let response = crate::core::yubikey::challenge_response(slot, &challenge)?;
+    let key = crate::core::yubikey::response_to_key(&response);
+    let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    {
+        let vault = guard.get_mut(&id)?;
+        if vault.database.meta.custom_data.iter().any(|(k, _)| k == "Gardecrin.YubiKey") {
+            return Err("this database is already protected by a YubiKey".into());
+        }
+        if vault.extra_key.is_some() {
+            return Err("this session already has an extra hardware key component".into());
+        }
+        vault.extra_key = Some(key.to_vec());
+        vault.database.meta.custom_data.push((
+            "Gardecrin.YubiKey".into(),
+            format!("{}:{}", slot, challenge_hex.to_ascii_lowercase()),
+        ));
+        vault.dirty = true;
+    }
+    guard.save(&id, None)
+}
+
 /// Whether the Secret Service CLI (secret-tool) is available.
 #[flutter_rust_bridge::frb(sync)]
 pub fn secret_service_available() -> bool {

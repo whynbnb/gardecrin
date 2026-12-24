@@ -484,3 +484,52 @@ fn merge_keeps_attachment_data_aligned() {
     let _ = std::fs::remove_file(&target_path);
     let _ = std::fs::remove_file(&source_path);
 }
+
+#[test]
+fn yubikey_generated_challenge_is_usable_length() {
+    let c = rust_lib_gardecrin::core::yubikey::new_challenge();
+    assert!(!c.is_empty());
+    assert!(c.len() <= rust_lib_gardecrin::core::yubikey::MAX_CHALLENGE);
+}
+
+#[test]
+fn change_password_preserves_extra_hardware_key() {
+    let path = temp_kdbx();
+    let key_hex = "ab".repeat(32);
+    let info = api::yubikey_create_database(
+        api::CreateRequest {
+            path: path.to_string_lossy().into_owned(),
+            password: "pw".into(),
+            keyfile_path: None,
+            name: "Yubi".into(),
+            kdf: "AES-KDF".into(),
+            cipher: "AES-256-CBC".into(),
+            memory_mb: 16,
+            iterations: 6000,
+        },
+        key_hex.clone(),
+    )
+    .unwrap();
+    api::change_password(info.id.clone(), "newpw".into(), None).unwrap();
+    api::close_database(info.id).unwrap();
+
+    let plain = api::open_database(api::OpenRequest {
+        path: path.to_string_lossy().into_owned(),
+        password: "newpw".into(),
+        keyfile_path: None,
+    });
+    assert!(plain.is_err(), "without the extra key the vault must not open");
+
+    let opened = api::yubikey_open_database(
+        api::OpenRequest {
+            path: path.to_string_lossy().into_owned(),
+            password: "newpw".into(),
+            keyfile_path: None,
+        },
+        key_hex,
+    )
+    .unwrap();
+    assert_eq!(opened.name, "Yubi");
+    api::close_database(opened.id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
