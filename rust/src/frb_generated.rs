@@ -2448,6 +2448,7 @@ impl SseDecode for crate::api::MetaInfo {
         let mut var_defaultUserName = <String>::sse_decode(deserializer);
         let mut var_generator = <String>::sse_decode(deserializer);
         let mut var_recycleBinEnabled = <bool>::sse_decode(deserializer);
+        let mut var_recycleBinUuid = <String>::sse_decode(deserializer);
         let mut var_historyMaxItems = <i32>::sse_decode(deserializer);
         let mut var_historyMaxSize = <i64>::sse_decode(deserializer);
         return crate::api::MetaInfo {
@@ -2456,6 +2457,7 @@ impl SseDecode for crate::api::MetaInfo {
             default_user_name: var_defaultUserName,
             generator: var_generator,
             recycle_bin_enabled: var_recycleBinEnabled,
+            recycle_bin_uuid: var_recycleBinUuid,
             history_max_items: var_historyMaxItems,
             history_max_size: var_historyMaxSize,
         };
@@ -2915,6 +2917,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::MetaInfo {
             self.default_user_name.into_into_dart().into_dart(),
             self.generator.into_into_dart().into_dart(),
             self.recycle_bin_enabled.into_into_dart().into_dart(),
+            self.recycle_bin_uuid.into_into_dart().into_dart(),
             self.history_max_items.into_into_dart().into_dart(),
             self.history_max_size.into_into_dart().into_dart(),
         ]
@@ -3335,6 +3338,7 @@ impl SseEncode for crate::api::MetaInfo {
         <String>::sse_encode(self.default_user_name, serializer);
         <String>::sse_encode(self.generator, serializer);
         <bool>::sse_encode(self.recycle_bin_enabled, serializer);
+        <String>::sse_encode(self.recycle_bin_uuid, serializer);
         <i32>::sse_encode(self.history_max_items, serializer);
         <i64>::sse_encode(self.history_max_size, serializer);
     }

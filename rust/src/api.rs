@@ -107,6 +107,7 @@ pub struct MetaInfo {
     pub default_user_name: String,
     pub generator: String,
     pub recycle_bin_enabled: bool,
+    pub recycle_bin_uuid: String,
     pub history_max_items: i32,
     pub history_max_size: i64,
 }
@@ -792,6 +793,7 @@ pub fn get_meta(id: String) -> Result<MetaInfo, String> {
         default_user_name: vault.database.meta.default_user_name.clone(),
         generator: vault.database.meta.generator.clone(),
         recycle_bin_enabled: vault.database.meta.recycle_bin_enabled,
+        recycle_bin_uuid: vault.database.recycle_bin_uuid().map(|u| vault::uuid_string(&u)).unwrap_or_default(),
         history_max_items: vault.database.meta.history_max_items as i32,
         history_max_size: vault.database.meta.history_max_size as i64,
     })
@@ -1147,26 +1149,40 @@ pub fn create_keyfile(path: String) -> Result<String, String> {
 pub fn list_recycle_bin(id: String) -> Result<Vec<EntryRow>, String> {
     let guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get(&id)?;
+    if !vault.database.meta.recycle_bin_enabled {
+        return Err("recycle bin is disabled".into());
+    }
     let bin_uuid = vault.database.recycle_bin_uuid().ok_or("recycle bin not enabled")?;
     let bin = vault.database.root.find_group(&bin_uuid).ok_or("recycle bin group missing")?;
-    let entries: Vec<&Entry> = bin.entries.iter().collect();
-    Ok(entries
-        .into_iter()
-        .map(|entry| {
-            EntryRow {
+    // Deleted groups are moved into the recycle bin as whole subtrees, so
+    // list entries recursively to make them visible/restorable.
+    fn collect(group: &Group, db: &Database, out: &mut Vec<EntryRow>) {
+        for entry in &group.entries {
+            let fields: Vec<(String, String)> = entry
+                .fields
+                .iter()
+                .map(|(k, v)| (k.clone(), v.text.clone()))
+                .collect();
+            out.push(EntryRow {
                 uuid: vault::uuid_string(&entry.uuid),
-                group_uuid: vault::uuid_string(&bin_uuid),
-                group_path: "/Recycle Bin".into(),
+                group_uuid: vault::uuid_string(&group.uuid),
+                group_path: vault::group_path(db, &group.uuid),
                 title: entry.title().to_string(),
                 username: entry.username().to_string(),
                 url: entry.get("URL").to_string(),
                 tags: entry.tags.clone(),
                 icon_id: entry.icon_id as i32,
-                has_totp: false,
-                expired: false,
-            }
-        })
-        .collect())
+                has_totp: totp::config_for_fields(&fields).is_some(),
+                expired: is_expired(&entry.times),
+            });
+        }
+        for child in &group.groups {
+            collect(child, db, out);
+        }
+    }
+    let mut out = Vec::new();
+    collect(bin, &vault.database, &mut out);
+    Ok(out)
 }
 
 /// Restore an entry from the recycle bin to a target group, clearing its

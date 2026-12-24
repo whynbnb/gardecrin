@@ -28,10 +28,46 @@ class _SshAgentDialogState extends State<SshAgentDialog> {
 
   void _refresh() {
     setState(() {
-      _available = api.sshAgentAvailable();
-      _keys = _available ? api.listSshKeys(id: widget.controller.activeId!) : [];
-      _loaded = _available ? api.sshAgentIdentities() : [];
+      _error = null;
+      try {
+        _available = api.sshAgentAvailable();
+        _keys = _available ? api.listSshKeys(id: widget.controller.activeId!) : [];
+        _loaded = _available ? api.sshAgentIdentities() : [];
+      } catch (e) {
+        _available = false;
+        _keys = [];
+        _loaded = [];
+        _error = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      }
     });
+  }
+
+  Future<void> _loadKey(api.SshKeyInfo key) async {
+    String? error;
+    try {
+      await api.sshAgentAdd(
+        id: widget.controller.activeId!,
+        entryUuid: key.entryUuid,
+        attachment: key.attachment,
+      );
+    } catch (e) {
+      error = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+    }
+    if (!mounted) return;
+    _refresh();
+    if (error != null) setState(() => _error = error);
+  }
+
+  Future<void> _removeKey(api.SshKeyInfo key) async {
+    String? error;
+    try {
+      await api.sshAgentRemove(publicBlobHex: key.publicBlob);
+    } catch (e) {
+      error = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+    }
+    if (!mounted) return;
+    _refresh();
+    if (error != null) setState(() => _error = error);
   }
 
   @override
@@ -106,21 +142,11 @@ class _SshAgentDialogState extends State<SshAgentDialog> {
                       subtitle: Text(key.fingerprint, style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
                       trailing: loaded
                           ? TextButton(
-                              onPressed: () async {
-                                await api.sshAgentRemove(publicBlobHex: key.publicBlob);
-                                _refresh();
-                              },
+                              onPressed: () => _removeKey(key),
                               child: const Text('卸载'),
                             )
                           : FilledButton.tonal(
-                              onPressed: () async {
-                                await api.sshAgentAdd(
-                                  id: widget.controller.activeId!,
-                                  entryUuid: key.entryUuid,
-                                  attachment: key.attachment,
-                                );
-                                _refresh();
-                              },
+                              onPressed: () => _loadKey(key),
                               child: const Text('加载'),
                             ),
                     );

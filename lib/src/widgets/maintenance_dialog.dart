@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../platform/paths.dart';
 import '../state.dart';
+import 'common.dart';
 
 /// Database maintenance: metadata, save-as, keyfile creation and integrity check.
 class DatabaseMaintenanceDialog extends StatefulWidget {
@@ -66,6 +67,8 @@ class _DatabaseMaintenanceDialogState extends State<DatabaseMaintenanceDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
+              if (c.error != null) const SizedBox(height: 8),
               Text('数据库信息', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary)),
               const SizedBox(height: 8),
               TextField(controller: _name, decoration: const InputDecoration(labelText: '库名称')),
@@ -116,14 +119,13 @@ class _DatabaseMaintenanceDialogState extends State<DatabaseMaintenanceDialog> {
                     onPressed: () async {
                       final path = await AppPaths.pickDatabaseSave(fileName: 'vault-copy');
                       if (path == null) return;
-                      await c.saveAs(path);
-                      _toast('已另存为');
+                      if (await c.saveAs(path)) _toast('已另存为');
                     },
                     child: const Text('另存为'),
                   ),
                   FilledButton.tonal(
                     onPressed: () async {
-                      final path = await AppPaths.pickExportSave('key', baseName: 'gardecrin.key');
+                      final path = await AppPaths.pickExportSave('key', baseName: 'gardecrin');
                       if (path == null) return;
                       await c.createKeyfile(path);
                       _toast('密钥文件已生成');
@@ -146,8 +148,8 @@ class _DatabaseMaintenanceDialogState extends State<DatabaseMaintenanceDialog> {
                 child: FilledButton.tonal(
                   onPressed: () async {
                     if (c.activePath == null) return;
-                    final ok = await c.verifyDatabase(c.activePath!, _verifyPassword.text, null);
-                    setState(() => _verifyResult = ok ? '校验通过：密码正确，文件可正常解密' : '校验失败：密码错误或文件损坏');
+                    final ok = await c.verifyDatabase(c.activePath!, _verifyPassword.text, c.activeKeyfilePath);
+                    setState(() => _verifyResult = ok ? '校验通过：密码正确，文件可正常解密' : '校验失败：密码错误、密钥文件不匹配或文件损坏');
                   },
                   child: const Text('校验'),
                 ),

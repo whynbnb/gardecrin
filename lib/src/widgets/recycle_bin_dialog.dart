@@ -15,15 +15,20 @@ class RecycleBinDialog extends StatefulWidget {
 
 class _RecycleBinDialogState extends State<RecycleBinDialog> {
   late List<api.EntryRow> _entries;
+  bool _disabled = false;
 
   @override
   void initState() {
     super.initState();
-    _entries = widget.controller.getRecycleBin();
+    _disabled = widget.controller.meta?.recycleBinEnabled == false;
+    _entries = _disabled ? const [] : widget.controller.getRecycleBin();
   }
 
   void _refresh() {
-    setState(() => _entries = widget.controller.getRecycleBin());
+    setState(() {
+      _disabled = widget.controller.meta?.recycleBinEnabled == false;
+      _entries = _disabled ? const [] : widget.controller.getRecycleBin();
+    });
   }
 
   @override
@@ -48,7 +53,12 @@ class _RecycleBinDialogState extends State<RecycleBinDialog> {
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
-            if (_entries.isEmpty)
+            if (_disabled)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 28),
+                child: Center(child: Text('回收站已禁用，可在「数据库维护」中重新启用')),
+              )
+            else if (_entries.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 28),
                 child: Center(child: Text('回收站为空')),
@@ -104,8 +114,11 @@ class _RecycleBinDialogState extends State<RecycleBinDialog> {
   }
 
   Future<void> _restore(api.EntryRow row) async {
-    // Restore to the first non-recycle group by default; let the user pick.
-    final groups = widget.controller.groups.where((g) => g.name != 'Recycle Bin').toList();
+    // Exclude the recycle bin itself (by UUID; its name is user-editable).
+    final binUuid = widget.controller.meta?.recycleBinUuid;
+    final groups = widget.controller.groups
+        .where((g) => g.uuid != binUuid && g.name != 'Recycle Bin')
+        .toList();
     final chosen = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(

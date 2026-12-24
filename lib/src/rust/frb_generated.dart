@@ -2429,16 +2429,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MetaInfo dco_decode_meta_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return MetaInfo(
       name: dco_decode_String(arr[0]),
       description: dco_decode_String(arr[1]),
       defaultUserName: dco_decode_String(arr[2]),
       generator: dco_decode_String(arr[3]),
       recycleBinEnabled: dco_decode_bool(arr[4]),
-      historyMaxItems: dco_decode_i_32(arr[5]),
-      historyMaxSize: dco_decode_i_64(arr[6]),
+      recycleBinUuid: dco_decode_String(arr[5]),
+      historyMaxItems: dco_decode_i_32(arr[6]),
+      historyMaxSize: dco_decode_i_64(arr[7]),
     );
   }
 
@@ -2980,6 +2981,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_defaultUserName = sse_decode_String(deserializer);
     var var_generator = sse_decode_String(deserializer);
     var var_recycleBinEnabled = sse_decode_bool(deserializer);
+    var var_recycleBinUuid = sse_decode_String(deserializer);
     var var_historyMaxItems = sse_decode_i_32(deserializer);
     var var_historyMaxSize = sse_decode_i_64(deserializer);
     return MetaInfo(
@@ -2988,6 +2990,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       defaultUserName: var_defaultUserName,
       generator: var_generator,
       recycleBinEnabled: var_recycleBinEnabled,
+      recycleBinUuid: var_recycleBinUuid,
       historyMaxItems: var_historyMaxItems,
       historyMaxSize: var_historyMaxSize,
     );
@@ -3473,6 +3476,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.defaultUserName, serializer);
     sse_encode_String(self.generator, serializer);
     sse_encode_bool(self.recycleBinEnabled, serializer);
+    sse_encode_String(self.recycleBinUuid, serializer);
     sse_encode_i_32(self.historyMaxItems, serializer);
     sse_encode_i_64(self.historyMaxSize, serializer);
   }

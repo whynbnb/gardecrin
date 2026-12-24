@@ -36,6 +36,8 @@ class VaultController extends ChangeNotifier {
 
   bool get isUnlocked => activeId != null;
 
+  String? get activeKeyfilePath => activePath == null ? null : registry.find(activePath!)?.keyfilePath;
+
   Future<void> initialize() async {
     await registry.load();
     if (_disposed) return;
@@ -155,6 +157,7 @@ class VaultController extends ChangeNotifier {
   }
 
   Future<void> selectGroup(String? uuid) async {
+    touch();
     selectedGroupUuid = uuid;
     detail = null;
     totp = null;
@@ -162,12 +165,14 @@ class VaultController extends ChangeNotifier {
   }
 
   Future<void> search(String value) async {
+    touch();
     query = value;
     await loadEntries();
   }
 
   Future<void> openEntry(String uuid) async {
     if (activeId == null) return;
+    touch();
     try {
       detail = api.getEntry(id: activeId!, uuid: uuid);
       _refreshTotp();
@@ -264,7 +269,16 @@ class VaultController extends ChangeNotifier {
     });
   }
 
-  List<api.EntryRow> getRecycleBin() => api.listRecycleBin(id: activeId!);
+  List<api.EntryRow> getRecycleBin() {
+    if (activeId == null) return const [];
+    if (meta?.recycleBinEnabled == false) return const [];
+    try {
+      return api.listRecycleBin(id: activeId!);
+    } catch (e) {
+      error = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      return const [];
+    }
+  }
 
   Future<void> restoreFromRecycle(String entryUuid, String groupUuid) async {
     await _run(() async {
@@ -286,6 +300,23 @@ class VaultController extends ChangeNotifier {
     });
     await loadEntries();
     return count ?? 0;
+  }
+
+  Future<int?> merge(String path, String password, String? keyfilePath) async {
+    final changes = await _run(() async {
+      return await api.mergeDatabase(
+        id: activeId!,
+        path: path,
+        password: password,
+        keyfilePath: keyfilePath,
+      );
+    });
+    if (changes != null) {
+      meta = api.getMeta(id: activeId!);
+      groups = api.listGroups(id: activeId!);
+      await loadEntries();
+    }
+    return changes;
   }
 
   Future<void> exportToFile(String format, String path) async {
@@ -378,8 +409,8 @@ class VaultController extends ChangeNotifier {
     await upsertEntry(copy, groupUuid: source.groupUuid);
   }
 
-  Future<void> saveAs(String path) async {
-    await _run(() async {
+  Future<bool> saveAs(String path) async {
+    final ok = await _run(() async {
       final oldPath = activePath;
       final previous = oldPath == null ? null : registry.find(oldPath);
       await api.saveDatabase(id: activeId!, path: path);
@@ -396,7 +427,9 @@ class VaultController extends ChangeNotifier {
       activePath = record.path;
       vaults = api.listDatabases();
       notifyListeners();
+      return true;
     });
+    return ok == true;
   }
 
   Future<bool> verifyDatabase(String path, String password, String? keyfilePath) async {

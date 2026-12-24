@@ -724,15 +724,63 @@ class _SettingsDialogState extends State<SettingsDialog> {
   final _keyfile = TextEditingController();
   final _mergePath = TextEditingController();
   final _mergePassword = TextEditingController();
+  final _mergeKeyfile = TextEditingController();
   final _biometric = Biometric();
   bool _available = false;
 
   @override
   void initState() {
     super.initState();
+    // Pre-fill the current keyfile so changing the master password does not
+    // silently drop existing keyfile protection.
+    _keyfile.text = widget.controller.activeKeyfilePath ?? '';
     _biometric.isAvailable.then((v) {
       if (mounted) setState(() => _available = v);
     });
+  }
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _keyfile.dispose();
+    _mergePath.dispose();
+    _mergePassword.dispose();
+    _mergeKeyfile.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enableBiometric(VaultController c) async {
+    final passwordController = TextEditingController();
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('启用生物识别'),
+        content: TextField(
+          controller: passwordController,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '当前主密码'),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, passwordController.text),
+            child: const Text('确认'),
+          ),
+        ],
+      ),
+    );
+    passwordController.dispose();
+    if (entered == null) return;
+    final ok = await _biometric.authenticate('确认启用生物识别');
+    if (!ok) return;
+    await _biometric.storeSecret(entered);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已为当前密码启用生物识别')),
+      );
+    }
   }
 
   @override
@@ -762,6 +810,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ],
               ),
               const SizedBox(height: 8),
+              ErrorBanner(message: c.error, onDismiss: () => c.clearError()),
+              if (c.error != null) const SizedBox(height: 8),
               _SettingsSection(
                 title: '自动锁定',
                 icon: Icons.timer_outlined,
@@ -930,10 +980,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: FilledButton.tonalIcon(
-                      onPressed: () async {
-                        final ok = await _biometric.authenticate('确认启用生物识别');
-                        if (ok) await _biometric.storeSecret(_password.text);
-                      },
+                      onPressed: () => _enableBiometric(c),
                       icon: const Icon(Icons.fingerprint_rounded, size: 18),
                       label: const Text('为当前密码启用生物识别'),
                     ),
@@ -964,18 +1011,37 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       obscureText: true,
                       decoration: const InputDecoration(labelText: '待合并文件密码'),
                     ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _mergeKeyfile,
+                            decoration: const InputDecoration(labelText: '待合并文件的密钥文件（可选）'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: '选择密钥文件',
+                          icon: const Icon(Icons.attach_file_rounded),
+                          onPressed: () async {
+                            final path = await AppPaths.pickKeyfile();
+                            if (path != null) setState(() => _mergeKeyfile.text = path);
+                          },
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: FilledButton.tonal(
                         onPressed: () async {
-                          final changes = await api.mergeDatabase(
-                            id: c.activeId!,
-                            path: _mergePath.text.trim(),
-                            password: _mergePassword.text,
+                          final changes = await c.merge(
+                            _mergePath.text.trim(),
+                            _mergePassword.text,
+                            _mergeKeyfile.text.trim().isEmpty ? null : _mergeKeyfile.text.trim(),
                           );
-                          await c.loadEntries();
-                          if (mounted) {
+                          if (mounted && changes != null) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text('合并完成：$changes 项变更')),
                             );

@@ -788,6 +788,7 @@ class MetaInfo {
   final String defaultUserName;
   final String generator;
   final bool recycleBinEnabled;
+  final String recycleBinUuid;
   final int historyMaxItems;
   final PlatformInt64 historyMaxSize;
 
@@ -797,6 +798,7 @@ class MetaInfo {
     required this.defaultUserName,
     required this.generator,
     required this.recycleBinEnabled,
+    required this.recycleBinUuid,
     required this.historyMaxItems,
     required this.historyMaxSize,
   });
@@ -808,6 +810,7 @@ class MetaInfo {
       defaultUserName.hashCode ^
       generator.hashCode ^
       recycleBinEnabled.hashCode ^
+      recycleBinUuid.hashCode ^
       historyMaxItems.hashCode ^
       historyMaxSize.hashCode;
 
@@ -821,6 +824,7 @@ class MetaInfo {
           defaultUserName == other.defaultUserName &&
           generator == other.generator &&
           recycleBinEnabled == other.recycleBinEnabled &&
+          recycleBinUuid == other.recycleBinUuid &&
           historyMaxItems == other.historyMaxItems &&
           historyMaxSize == other.historyMaxSize;
 }

@@ -557,3 +557,23 @@ fn save_as_switches_subsequent_saves_to_new_path() {
     let _ = std::fs::remove_file(&old_path);
     let _ = std::fs::remove_file(&new_path);
 }
+
+#[test]
+fn recycle_bin_lists_and_restores_entries_from_deleted_groups() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let meta = api::get_meta(id.clone()).unwrap();
+    assert!(meta.recycle_bin_enabled);
+    assert!(!meta.recycle_bin_uuid.is_empty());
+    let sub = api::create_group(id.clone(), root.clone(), "Sub".into()).unwrap();
+    let uuid = api::create_entry(id.clone(), sub.clone(), new_detail("InDeletedGroup")).unwrap();
+    api::delete_group(id.clone(), sub).unwrap();
+    let bin = api::list_recycle_bin(id.clone()).unwrap();
+    assert!(bin.iter().any(|r| r.uuid == uuid), "entries inside deleted groups must be listed");
+    api::restore_from_recycle(id.clone(), uuid.clone(), root.clone()).unwrap();
+    let restored = api::get_entry(id.clone(), uuid).unwrap();
+    assert_eq!(restored.group_uuid, root);
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+

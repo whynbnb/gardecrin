@@ -68,7 +68,9 @@ class _HealthDialogState extends State<HealthDialog> {
                   itemCount: _report.issues.length,
                   itemBuilder: (context, index) {
                     final issue = _report.issues[index];
-                    final color = issue.kind == 'weak' || issue.kind == 'empty' ? scheme.error : scheme.tertiary;
+                    final color = issue.kind == 'weak' || issue.kind == 'empty' || issue.kind == 'common'
+                        ? scheme.error
+                        : scheme.tertiary;
                     return ListTile(
                       dense: true,
                       leading: Icon(Icons.warning_amber_rounded, size: 18, color: color),

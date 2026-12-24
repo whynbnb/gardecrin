@@ -420,28 +420,56 @@ class _MobileSettings extends StatelessWidget {
               final path = await AppPaths.pickDatabase();
               if (path == null) return;
               final passwordController = TextEditingController();
-              final password = await showDialog<String>(
+              String? keyfilePath;
+              final confirmed = await showDialog<bool>(
                 context: context,
-                builder: (_) => AlertDialog(
-                  title: const Text('待合并文件密码'),
-                  content: TextField(controller: passwordController, obscureText: true),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, passwordController.text),
-                      child: const Text('合并'),
+                builder: (context) => StatefulBuilder(
+                  builder: (context, setDialogState) => AlertDialog(
+                    title: const Text('合并其他密码库'),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: passwordController,
+                          obscureText: true,
+                          decoration: const InputDecoration(labelText: '待合并文件密码'),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                keyfilePath == null ? '未选择密钥文件' : AppPaths.displayName(keyfilePath!),
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                final picked = await AppPaths.pickKeyfile();
+                                if (picked != null) setDialogState(() => keyfilePath = picked);
+                              },
+                              child: const Text('密钥文件'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('合并'),
+                      ),
+                    ],
+                  ),
                 ),
               );
-              if (password == null) return;
-              final changes = await api.mergeDatabase(
-                id: c.activeId!,
-                path: path,
-                password: password,
-              );
-              await c.loadEntries();
-              if (context.mounted) {
+              final password = passwordController.text;
+              passwordController.dispose();
+              if (confirmed != true) return;
+              final changes = await c.merge(path, password, keyfilePath);
+              if (context.mounted && changes != null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('合并完成：$changes 项变更')),
                 );
