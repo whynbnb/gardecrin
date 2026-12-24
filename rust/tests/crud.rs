@@ -681,3 +681,58 @@ fn recycle_bin_rejects_direct_entry_creation_moves_and_subgroups() {
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn keeshare_and_merge_preserve_custom_icons() {
+    let (source_id, source_path) = create();
+    let root = group_uuid(&source_id);
+    let uuid = api::create_entry(source_id.clone(), root.clone(), new_detail("IconEntry")).unwrap();
+    let icon_uuid = api::add_custom_icon(source_id.clone(), vec![0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).unwrap();
+    api::set_entry_icon(source_id.clone(), uuid.clone(), Some(5), Some(icon_uuid.clone())).unwrap();
+
+    let share = std::env::temp_dir().join(format!("gardecrin-share-icon-{}-{}.kdbx", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    api::export_group(source_id.clone(), root, share.to_string_lossy().into_owned(), "sharepw".into()).unwrap();
+
+    let (target_id, target_path) = create();
+    api::import_group(target_id.clone(), share.to_string_lossy().into_owned(), "sharepw".into(), None).unwrap();
+    let icons = api::list_custom_icons(target_id.clone()).unwrap();
+    assert!(icons.iter().any(|i| i.uuid == icon_uuid), "share import must copy custom icons");
+    let imported = api::list_entries(target_id.clone(), None, String::new()).unwrap();
+    let imported_entry = imported.iter().find(|e| e.title == "IconEntry").unwrap();
+    assert_eq!(api::get_entry(target_id.clone(), imported_entry.uuid.clone()).unwrap().custom_icon_uuid, icon_uuid);
+    api::close_database(target_id).unwrap();
+    api::close_database(source_id).unwrap();
+    let _ = std::fs::remove_file(&source_path);
+    let _ = std::fs::remove_file(&target_path);
+    let _ = std::fs::remove_file(&share);
+}
+
+#[test]
+fn merge_moved_entry_does_not_duplicate_uuid() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let g1 = api::create_group(id.clone(), root.clone(), "G1".into()).unwrap();
+    let g2 = api::create_group(id.clone(), root, "G2".into()).unwrap();
+    let uuid = api::create_entry(id.clone(), g1.clone(), new_detail("Moved")).unwrap();
+    api::save_database(id.clone(), None).unwrap();
+
+    let source_path = temp_kdbx();
+    std::fs::copy(&path, &source_path).unwrap();
+    let source = api::open_database(api::OpenRequest {
+        path: source_path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+    }).unwrap();
+    api::move_entry(source.id.clone(), uuid.clone(), g2.clone()).unwrap();
+    api::save_database(source.id.clone(), None).unwrap();
+    api::close_database(source.id).unwrap();
+
+    api::merge_database(id.clone(), source_path.to_string_lossy().into_owned(), "pw".into(), None).unwrap();
+    let all = api::list_entries(id.clone(), None, String::new()).unwrap();
+    let matches: Vec<_> = all.iter().filter(|e| e.uuid == uuid).collect();
+    assert_eq!(matches.len(), 1, "merged entry must appear exactly once");
+    assert_eq!(matches[0].group_uuid, g2, "entry should follow the moved group");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&source_path);
+}

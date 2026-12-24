@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -437,6 +437,7 @@ fn merge_group_tree(
     source: &Group,
     pool: &mut Vec<Vec<u8>>,
     kdbx4: bool,
+    ignore_entries: &HashSet<[u8; 16]>,
     changes: &mut usize,
 ) {
     if target.name != source.name || source.times.modified > target.times.modified {
@@ -446,6 +447,10 @@ fn merge_group_tree(
         *changes += 1;
     }
     for entry in &source.entries {
+        // An older moved copy that lost to a newer copy elsewhere in target.
+        if ignore_entries.contains(&entry.uuid) {
+            continue;
+        }
         if let Some(existing) = target.entries.iter_mut().find(|e| e.uuid == entry.uuid) {
             if entry.times.modified > existing.times.modified {
                 let mut history = std::mem::take(&mut existing.history);
@@ -465,12 +470,21 @@ fn merge_group_tree(
     }
     for group in &source.groups {
         if let Some(existing) = target.groups.iter_mut().find(|g| g.uuid == group.uuid) {
-            merge_group_tree(existing, group, pool, kdbx4, changes);
+            merge_group_tree(existing, group, pool, kdbx4, ignore_entries, changes);
         } else {
             let mut added = group.clone();
             remap_group_attachments(&mut added, pool, kdbx4);
             target.groups.push(added);
             *changes += 1;
+        }
+    }
+}
+
+/// Copy custom icon definitions from source that are not already present.
+pub fn merge_custom_icons(target: &mut Database, source: &Database) {
+    for icon in &source.meta.custom_icons {
+        if !target.meta.custom_icons.iter().any(|i| i.uuid == icon.uuid) {
+            target.meta.custom_icons.push(icon.clone());
         }
     }
 }
@@ -502,10 +516,56 @@ pub fn merge(target: &mut Database, source: &Database) -> usize {
         .cloned()
         .collect();
 
+    fn find_entry_location(group: &Group, uuid: &[u8; 16]) -> Option<([u8; 16], String)> {
+        for e in &group.entries {
+            if &e.uuid == uuid {
+                return Some((group.uuid, e.times.modified.clone()));
+            }
+        }
+        for g in &group.groups {
+            if let Some(found) = find_entry_location(g, uuid) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    fn collect_source_entries(
+        group: &Group,
+        out: &mut Vec<([u8; 16], String, [u8; 16])>,
+    ) {
+        for e in &group.entries {
+            out.push((e.uuid, e.times.modified.clone(), group.uuid));
+        }
+        for g in &group.groups {
+            collect_source_entries(g, out);
+        }
+    }
+    let mut ignore_entries: HashSet<[u8; 16]> = HashSet::new();
+    let mut source_entries = Vec::new();
+    collect_source_entries(&source.root, &mut source_entries);
+    for (uuid, modified, source_group) in source_entries {
+        if let Some((target_group, target_modified)) = find_entry_location(&target.root, &uuid) {
+            if target_group != source_group {
+                // On timestamp ties prefer the source grouping; duplicates are
+                // worse than a same-second move being replayed.
+                if modified >= target_modified {
+                    // The entry was moved in the (newer) source database.
+                    if target.root.remove_entry(&uuid).is_some() {
+                        changes += 1;
+                    }
+                } else {
+                    // Target has a newer copy; don't re-add the stale source copy.
+                    ignore_entries.insert(uuid);
+                }
+            }
+        }
+    }
+    merge_custom_icons(target, source);
+
     let kdbx4 = target.is_kdbx4();
     {
         let Database { root, attachments, .. } = target;
-        merge_group_tree(root, &source.root, attachments, kdbx4, &mut changes);
+        merge_group_tree(root, &source.root, attachments, kdbx4, &ignore_entries, &mut changes);
     }
 
     fn deletion_wins(deletion: &str, modified: &str) -> bool {
@@ -559,8 +619,9 @@ pub fn merge_group_into(db: &mut Database, group_uuid: &[u8; 16], source: &Group
         return None;
     }
     let mut changes = 0;
+    let ignore = HashSet::new();
     if let Some(existing) = root.find_group_mut(group_uuid) {
-        merge_group_tree(existing, source, attachments, kdbx4, &mut changes);
+        merge_group_tree(existing, source, attachments, kdbx4, &ignore, &mut changes);
     }
     Some(changes)
 }

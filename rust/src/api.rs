@@ -574,7 +574,8 @@ pub fn move_entry(id: String, uuid: String, group_uuid: String) -> Result<(), St
     if vault.database.root.find_group(&destination).is_none() {
         return Err("group not found".into());
     }
-    let entry = vault.database.root.remove_entry(&target).ok_or("entry not found")?;
+    let mut entry = vault.database.root.remove_entry(&target).ok_or("entry not found")?;
+    entry.times.touch();
     let group = vault.database.root.find_group_mut(&destination).ok_or("group not found")?;
     group.entries.push(entry);
     vault.dirty = true;
@@ -1090,6 +1091,8 @@ pub fn export_group(id: String, group_uuid: String, path: String, password: Stri
     }
     db.meta.recycle_bin_enabled = false;
     db.meta.recycle_bin_uuid = None;
+    // Keep custom icon definitions so entries in the shared group still render.
+    db.meta.custom_icons = vault.database.meta.custom_icons.clone();
     let kdbx4 = db.is_kdbx4();
     vault::remap_group_attachments(&mut db.root, &mut db.attachments, kdbx4);
     let bytes = format::save(&db, &password, None)?;
@@ -1106,6 +1109,7 @@ pub fn import_group(id: String, path: String, password: String, keyfile_path: Op
     let vault = guard.get_mut(&id)?;
     let source_uuid = source.root.uuid;
     let uuid_string = vault::uuid_string(&source_uuid);
+    vault::merge_custom_icons(&mut vault.database, &source);
     // Repeat imports of the same shared group merge by UUID rather than
     // creating duplicate groups with colliding identities.
     if vault::merge_group_into(&mut vault.database, &source_uuid, &source.root).is_some() {
