@@ -5,7 +5,6 @@
 //! `SSH_AUTH_SOCK` Unix socket on macOS/Linux and a named pipe on Windows.
 
 use std::io::{Read, Write};
-use std::path::Path;
 
 use ssh_key::private::KeypairData;
 use ssh_key::PrivateKey;
@@ -32,15 +31,36 @@ fn connect(socket: &str) -> Result<std::os::unix::net::UnixStream, String> {
 }
 
 #[cfg(windows)]
-fn connect(socket: &str) -> Result<std::os::windows::io::OwnedHandle, String> {
-    let path = format!(r"\\.\pipe\{}", socket.trim_start_matches(r"\\.\pipe\"));
-    let file = std::fs::OpenOptions::new().read(true).write(true).open(Path::new(&path))
-        .map_err(|e| format!("connect ssh-agent pipe: {e}"))?;
-    Ok(file.into())
+fn connect(socket: &str) -> Result<std::fs::File, String> {
+    // Named pipes on Windows are ordinary file handles and implement
+    // Read/Write directly (OwnedHandle does not).
+    let path = if socket.starts_with(r"\\.\pipe\") {
+        socket.to_string()
+    } else {
+        format!(r"\\.\pipe\{}", socket)
+    };
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(std::path::Path::new(&path))
+        .map_err(|e| format!("connect ssh-agent pipe: {e}"))
 }
 
+#[cfg(not(windows))]
 fn agent_socket() -> Option<String> {
     std::env::var("SSH_AUTH_SOCK").ok().filter(|s| !s.is_empty())
+}
+
+#[cfg(windows)]
+fn agent_socket() -> Option<String> {
+    // The Windows OpenSSH agent listens on a named pipe; SSH_AUTH_SOCK is
+    // often unset, so fall back to the standard pipe name.
+    Some(
+        std::env::var("SSH_AUTH_SOCK")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| r"\\.\pipe\openssh-ssh-agent".to_string()),
+    )
 }
 
 /// Send a request to the agent and read the reply.
@@ -90,9 +110,8 @@ pub fn list_identities() -> Result<Vec<String>, String> {
     if reply.first() != Some(&0x0C) {
         return Err("agent refused identity list".into());
     }
-    let mut pos = 1;
     let count = u32::from_be_bytes(reply.get(1..5).ok_or("bad reply")?.try_into().unwrap()) as usize;
-    pos = 5;
+    let mut pos = 5;
     let mut out = Vec::new();
     for _ in 0..count {
         let key = str_from(&reply, &mut pos).ok_or("bad key blob")?;
