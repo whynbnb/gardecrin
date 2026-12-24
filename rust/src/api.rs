@@ -504,6 +504,11 @@ pub fn move_entry(id: String, uuid: String, group_uuid: String) -> Result<(), St
     let vault = guard.get_mut(&id)?;
     let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
     let destination = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
+    // Validate the destination before removing the entry; otherwise a bad
+    // destination would silently drop the entry from the database.
+    if vault.database.root.find_group(&destination).is_none() {
+        return Err("group not found".into());
+    }
     let entry = vault.database.root.remove_entry(&target).ok_or("entry not found")?;
     let group = vault.database.root.find_group_mut(&destination).ok_or("group not found")?;
     group.entries.push(entry);
@@ -516,16 +521,20 @@ pub fn get_entry_history(id: String, uuid: String) -> Result<Vec<EntryDetail>, S
     let guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get(&id)?;
     let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
-    fn find<'a>(group: &'a Group, target: &[u8; 16]) -> Option<&'a Entry> {
-        for e in &group.entries { if &e.uuid == target { return Some(e); } }
-        for g in &group.groups { if let Some(f) = find(g, target) { return Some(f); } }
+    fn find<'a>(group: &'a Group, target: &[u8; 16]) -> Option<(&'a Group, &'a Entry)> {
+        for e in &group.entries {
+            if &e.uuid == target { return Some((group, e)); }
+        }
+        for g in &group.groups {
+            if let Some(found) = find(g, target) { return Some(found); }
+        }
         None
     }
-    let entry = find(&vault.database.root, &target).ok_or("entry not found")?;
+    let (group, entry) = find(&vault.database.root, &target).ok_or("entry not found")?;
     Ok(entry
         .history
         .iter()
-        .map(|h| entry_detail(&vault.database, &vault.database.root.uuid, h))
+        .map(|h| entry_detail(&vault.database, &group.uuid, h))
         .collect())
 }
 
@@ -539,7 +548,7 @@ pub fn restore_history(id: String, uuid: String, index: i32) -> Result<(), Strin
     // Keep the pre-restore state as a new history entry so nothing is lost.
     let previous = entry.clone();
     *entry = snapshot;
-    let limit = 50usize;
+    let limit = vault.database.meta.history_max_items as usize;
     let mut history = std::mem::take(&mut entry.history);
     history.push(previous);
     if history.len() > limit {
@@ -583,7 +592,18 @@ pub fn delete_group(id: String, group_uuid: String) -> Result<(), String> {
     let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
     let removed = vault.database.root.remove_group(&target).ok_or("group not found")?;
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    vault.database.deleted_objects.push((target, now));
+    // KeePass records every group, entry and nested group removed with a
+    // deleted group so that merges/deletions propagate correctly.
+    fn collect_deleted(group: &Group, now: &str, out: &mut Vec<([u8; 16], String)>) {
+        out.push((group.uuid, now.to_string()));
+        for entry in &group.entries {
+            out.push((entry.uuid, now.to_string()));
+        }
+        for child in &group.groups {
+            collect_deleted(child, now, out);
+        }
+    }
+    collect_deleted(&removed, &now, &mut vault.database.deleted_objects);
     if let Some(bin_uuid) = vault.database.recycle_bin_uuid() {
         if bin_uuid != target {
             if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {
@@ -1025,9 +1045,17 @@ pub fn restore_from_recycle(id: String, uuid: String, group_uuid: String) -> Res
     let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
     let destination = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
     let bin_uuid = vault.database.recycle_bin_uuid().ok_or("recycle bin not enabled")?;
-    let bin = vault.database.root.find_group_mut(&bin_uuid).ok_or("recycle bin group missing")?;
-    let pos = bin.entries.iter().position(|e| e.uuid == target).ok_or("entry not in recycle bin")?;
-    let entry = bin.entries.remove(pos);
+    if destination == bin_uuid {
+        return Err("cannot restore into recycle bin".into());
+    }
+    if vault.database.root.find_group(&destination).is_none() {
+        return Err("group not found".into());
+    }
+    let entry = {
+        let bin = vault.database.root.find_group_mut(&bin_uuid).ok_or("recycle bin group missing")?;
+        // Entries in a deleted group also live under the recycle bin; search recursively.
+        bin.remove_entry(&target).ok_or("entry not in recycle bin")?
+    };
     let group = vault.database.root.find_group_mut(&destination).ok_or("group not found")?;
     group.entries.push(entry);
     vault.database.deleted_objects.retain(|(u, _)| u != &target);
@@ -1217,7 +1245,7 @@ pub fn export_html(id: String) -> Result<String, String> {
     let vault = guard.get(&id)?;
     let mut out = String::from("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Gardecrin Export</title>");
     out.push_str("<style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:6px;text-align:left}th{background:#eee}</style></head><body>");
-    out.push_str(&format!("<h1>{}</h1>", vault.database.meta.database_name));
+    out.push_str(&format!("<h1>{}</h1>", esc(&vault.database.meta.database_name)));
     out.push_str("<table><tr><th>Group</th><th>Title</th><th>UserName</th><th>Password</th><th>URL</th><th>Notes</th></tr>");
     fn esc(s: &str) -> String {
         s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")

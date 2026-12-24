@@ -288,3 +288,38 @@ fn attachment_roundtrip() {
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn invalid_destination_does_not_drop_entries() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let missing = "00000000-0000-0000-0000-000000000000".to_string();
+    let uuid = api::create_entry(id.clone(), g.clone(), new_detail("KeepMe")).unwrap();
+    assert!(api::move_entry(id.clone(), uuid.clone(), missing.clone()).is_err());
+    assert_eq!(api::list_entries(id.clone(), None, String::new()).unwrap().len(), 1);
+
+    api::delete_entry(id.clone(), uuid.clone(), true).unwrap();
+    assert!(api::restore_from_recycle(id.clone(), uuid.clone(), missing).is_err());
+    let bin = api::list_recycle_bin(id.clone()).unwrap();
+    assert_eq!(bin.len(), 1, "entry must stay in recycle bin on failed restore");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn create_database_refuses_to_overwrite_existing_file() {
+    let (id, path) = create();
+    let err = api::create_database(api::CreateRequest {
+        path: path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+        name: "Second".into(),
+        kdf: "AES-KDF".into(),
+        cipher: "AES-256-CBC".into(),
+        memory_mb: 16,
+        iterations: 6000,
+    });
+    assert!(err.is_err(), "creating over an existing vault must fail");
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}

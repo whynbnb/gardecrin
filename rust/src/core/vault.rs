@@ -119,6 +119,13 @@ impl VaultManager {
         iterations: u64,
         extra: Option<&[u8]>,
     ) -> Result<String, String> {
+        // Never overwrite an existing file when creating: a wrong path pick
+        // must not destroy the user's existing vault.
+        if path.exists() {
+            return Err(format!("file already exists: {}", path.display()));
+        }
+        let memory_mb = memory_mb.max(1);
+        let iterations = iterations.max(1);
         let kdf = if kdf_name.eq_ignore_ascii_case("argon2id") {
             Kdf::Argon2id {
                 salt: crate::core::crypto::random_bytes(32),
