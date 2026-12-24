@@ -3,7 +3,7 @@ use std::io::Cursor;
 use keepass::{Database as RefDatabase, DatabaseKey};
 use rust_lib_gardecrin::core::crypto::OuterCipher;
 use rust_lib_gardecrin::core::format;
-use rust_lib_gardecrin::core::model::{Entry, Kdf, Value};
+use rust_lib_gardecrin::core::model::{Entry, Kdf};
 use rust_lib_gardecrin::core::totp;
 
 fn database(kdf: Kdf, cipher: OuterCipher, kdbx4: bool) -> rust_lib_gardecrin::core::model::Database {

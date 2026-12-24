@@ -346,7 +346,7 @@ class _GroupPane extends StatelessWidget {
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             itemCount: controller.groups.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 4),
+            separatorBuilder: (_, _) => const SizedBox(height: 4),
             itemBuilder: (context, index) {
               final group = controller.groups[index];
               final selected = group.uuid == controller.selectedGroupUuid && controller.query.isEmpty;
@@ -395,7 +395,6 @@ class _NavTile extends StatelessWidget {
   final String badge;
   final VoidCallback onTap;
   final void Function(TapDownDetails)? onSecondaryTapDown;
-  final VoidCallback? onLongPress;
 
   const _NavTile({
     required this.selected,
@@ -405,7 +404,6 @@ class _NavTile extends StatelessWidget {
     required this.badge,
     required this.onTap,
     this.onSecondaryTapDown,
-    this.onLongPress,
   });
 
   @override
@@ -418,7 +416,6 @@ class _NavTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         onSecondaryTapDown: onSecondaryTapDown,
-        onLongPress: onLongPress,
         child: Padding(
           padding: EdgeInsets.only(left: 8 + indent, right: 10, top: 10, bottom: 10),
           child: Row(
@@ -509,7 +506,7 @@ class _EntryPane extends StatelessWidget {
               : ListView.separated(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   itemCount: controller.rows.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 2),
+                  separatorBuilder: (_, _) => const SizedBox(height: 2),
                   itemBuilder: (context, index) {
                     final row = controller.rows[index];
                     final selected = controller.detail?.uuid == row.uuid;

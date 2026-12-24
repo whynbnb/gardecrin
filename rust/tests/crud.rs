@@ -2,9 +2,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rust_lib_gardecrin::api;
-use rust_lib_gardecrin::core::crypto::OuterCipher;
 use rust_lib_gardecrin::core::format;
-use rust_lib_gardecrin::core::model::Database;
 
 fn temp_kdbx() -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -84,8 +82,7 @@ fn keeshare_group_export_import() {
 
 #[test]
 fn extra_key_participates_in_crypto() {
-    use rust_lib_gardecrin::core::format;
-    let db = rust_lib_gardecrin::core::model::Database::new(
+        let db = rust_lib_gardecrin::core::model::Database::new(
         "YubiTest",
         rust_lib_gardecrin::core::model::Kdf::Aes { seed: vec![9u8; 32], rounds: 6000 },
         rust_lib_gardecrin::core::crypto::OuterCipher::Aes256Cbc,
@@ -774,7 +771,6 @@ fn disabling_recycle_bin_keeps_existing_bin_entries_hidden_from_root() {
 fn recycle_bin_subtree_rejects_targets() {
     let (id, path) = create();
     let root = group_uuid(&id);
-    let bin = api::get_meta(id.clone()).unwrap().recycle_bin_uuid;
     let sub = api::create_group(id.clone(), root.clone(), "TrashGroup".into()).unwrap();
     api::create_entry(id.clone(), sub.clone(), new_detail("Nested")).unwrap();
     api::delete_group(id.clone(), sub.clone()).unwrap();
