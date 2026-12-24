@@ -736,3 +736,22 @@ fn merge_moved_entry_does_not_duplicate_uuid() {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&source_path);
 }
+
+#[test]
+fn disabling_recycle_bin_makes_deletes_permanent() {
+    let (id, path) = create();
+    let root = group_uuid(&id);
+    let meta = api::get_meta(id.clone()).unwrap();
+    api::set_meta(id.clone(), meta.name, meta.description, meta.default_user_name, false, meta.history_max_items).unwrap();
+    let uuid = api::create_entry(id.clone(), root.clone(), new_detail("Gone")).unwrap();
+    api::delete_entry(id.clone(), uuid.clone(), true).unwrap();
+    assert!(api::get_entry(id.clone(), uuid).is_err(), "entry should not be recycled when recycle bin is disabled");
+    assert!(api::list_recycle_bin(id.clone()).is_err());
+
+    let sub = api::create_group(id.clone(), root, "DeletedGroup".into()).unwrap();
+    api::create_entry(id.clone(), sub.clone(), new_detail("InsideGone")).unwrap();
+    api::delete_group(id.clone(), sub).unwrap();
+    assert!(api::list_entries(id.clone(), None, String::new()).unwrap().is_empty());
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}

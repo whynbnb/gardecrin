@@ -547,14 +547,22 @@ pub fn delete_entry(id: String, uuid: String, recycle: bool) -> Result<(), Strin
     let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get_mut(&id)?;
     let target = vault::parse_uuid(&uuid).ok_or("invalid entry uuid")?;
+    let recycle = recycle && vault.database.meta.recycle_bin_enabled;
+    let bin_uuid = if recycle {
+        let bin_uuid = vault.database.recycle_bin_uuid().ok_or("recycle bin not enabled")?;
+        if vault.database.root.find_group(&bin_uuid).is_none() {
+            return Err("recycle bin group missing".into());
+        }
+        Some(bin_uuid)
+    } else {
+        None
+    };
     let removed = vault.database.root.remove_entry(&target).ok_or("entry not found")?;
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    vault.database.deleted_objects.push((target, now.clone()));
-    if recycle {
-        if let Some(bin_uuid) = vault.database.recycle_bin_uuid() {
-            if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {
-                bin.entries.push(removed);
-            }
+    vault.database.deleted_objects.push((target, now));
+    if let Some(bin_uuid) = bin_uuid {
+        if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {
+            bin.entries.push(removed);
         }
     }
     vault.dirty = true;
@@ -662,6 +670,15 @@ pub fn delete_group(id: String, group_uuid: String) -> Result<(), String> {
     if vault.database.meta.recycle_bin_enabled && vault.database.recycle_bin_uuid() == Some(target) {
         return Err("cannot delete the recycle bin group".into());
     }
+    let bin_uuid = if vault.database.meta.recycle_bin_enabled {
+        let bin_uuid = vault.database.recycle_bin_uuid().ok_or("recycle bin not enabled")?;
+        if vault.database.root.find_group(&bin_uuid).is_none() {
+            return Err("recycle bin group missing".into());
+        }
+        Some(bin_uuid)
+    } else {
+        None
+    };
     let removed = vault.database.root.remove_group(&target).ok_or("group not found")?;
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     // KeePass records every group, entry and nested group removed with a
@@ -676,7 +693,7 @@ pub fn delete_group(id: String, group_uuid: String) -> Result<(), String> {
         }
     }
     collect_deleted(&removed, &now, &mut vault.database.deleted_objects);
-    if let Some(bin_uuid) = vault.database.recycle_bin_uuid() {
+    if let Some(bin_uuid) = bin_uuid {
         if bin_uuid != target {
             if let Some(bin) = vault.database.root.find_group_mut(&bin_uuid) {
                 bin.groups.push(removed);

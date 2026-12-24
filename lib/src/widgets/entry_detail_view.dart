@@ -78,11 +78,14 @@ class _EntryDetailViewState extends State<EntryDetailView> {
   }
 
   Future<void> _delete() async {
+    final recycleEnabled = widget.controller.meta?.recycleBinEnabled ?? true;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除条目'),
-        content: const Text('条目将被移入回收站，可以在 KeePass / KeePassXC 中恢复。'),
+        content: Text(recycleEnabled
+            ? '条目将被移入回收站，可以在 KeePass / KeePassXC 中恢复。'
+            : '回收站已禁用，条目将被永久删除，无法恢复。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
