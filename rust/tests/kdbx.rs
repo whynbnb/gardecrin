@@ -130,3 +130,28 @@ fn keyfile_v2_generation_and_parse() {
     let key = rust_lib_gardecrin::core::keyfile::parse_keyfile(xml.as_bytes()).unwrap();
     assert_eq!(key.len(), 32);
 }
+
+#[test]
+fn kdbx3_attachment_roundtrip_and_interop() {
+    use rust_lib_gardecrin::core::model::Attachment;
+    let mut db = database(
+        Kdf::Aes { seed: vec![5u8; 32], rounds: 6000 },
+        OuterCipher::Aes256Cbc,
+        false,
+    );
+    db.root.entries[0].attachments.push(Attachment {
+        name: "note.txt".into(),
+        reference: usize::MAX,
+        data: b"hello-kdbx3".to_vec(),
+    });
+    let bytes = format::save(&db, "master-password", None).unwrap();
+    let opened = format::open(&bytes, "master-password", None).unwrap();
+    let att = &opened.root.entries[0].attachments[0];
+    assert_eq!(att.name, "note.txt");
+    assert_eq!(att.data, b"hello-kdbx3");
+
+    let mut cursor = Cursor::new(bytes);
+    let key = DatabaseKey::new().with_password("master-password");
+    let parsed = RefDatabase::open(&mut cursor, key);
+    assert!(parsed.is_ok(), "keepass-rs should read our KDBX3: {:?}", parsed.err());
+}

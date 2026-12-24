@@ -667,16 +667,38 @@ pub fn delete_group(id: String, group_uuid: String) -> Result<(), String> {
 }
 
 pub fn set_attachment(id: String, entry_uuid: String, name: String, data: Vec<u8>) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("attachment name cannot be empty".into());
+    }
     let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get_mut(&id)?;
     let target = vault::parse_uuid(&entry_uuid).ok_or("invalid entry uuid")?;
     let is_kdbx4 = vault.database.is_kdbx4();
-    let reference = if is_kdbx4 { vault.database.attachments.len() } else { usize::MAX };
-    if is_kdbx4 {
-        vault.database.attachments.push(data.clone());
+    let Database { root, attachments, .. } = &mut vault.database;
+    let entry = root.find_entry_mut(&target).ok_or("entry not found")?;
+    if let Some(existing) = entry.attachments.iter_mut().find(|a| a.name == name) {
+        // Replace an attachment with the same name instead of creating a
+        // duplicate key that could never be addressed by name again.
+        if is_kdbx4 {
+            if existing.reference != usize::MAX && existing.reference < attachments.len() {
+                attachments[existing.reference] = data.clone();
+            } else {
+                existing.reference = attachments.len();
+                attachments.push(data.clone());
+            }
+        } else {
+            existing.reference = usize::MAX;
+        }
+        existing.data = data;
+    } else {
+        let reference = if is_kdbx4 {
+            attachments.push(data.clone());
+            attachments.len() - 1
+        } else {
+            usize::MAX
+        };
+        entry.attachments.push(Attachment { name, reference, data });
     }
-    let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
-    entry.attachments.push(Attachment { name, reference, data });
     vault.dirty = true;
     Ok(())
 }
@@ -691,21 +713,30 @@ pub fn get_attachment(id: String, entry_uuid: String, name: String) -> Result<Ve
         None
     }
     let entry = find(&vault.database.root, &target).ok_or("entry not found")?;
-    entry
-        .attachments
-        .iter()
-        .find(|a| a.name == name)
-        .map(|a| a.data.clone())
-        .ok_or_else(|| "attachment not found".into())
+    let att = entry.attachments.iter().find(|a| a.name == name).ok_or("attachment not found")?;
+    if !att.data.is_empty() {
+        return Ok(att.data.clone());
+    }
+    if att.reference != usize::MAX {
+        if let Some(data) = vault.database.attachments.get(att.reference) {
+            return Ok(data.clone());
+        }
+    }
+    Ok(att.data.clone())
 }
 
 pub fn delete_attachment(id: String, entry_uuid: String, name: String) -> Result<(), String> {
     let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get_mut(&id)?;
     let target = vault::parse_uuid(&entry_uuid).ok_or("invalid entry uuid")?;
-    let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
-    let pos = entry.attachments.iter().position(|a| a.name == name).ok_or("attachment not found")?;
-    entry.attachments.remove(pos);
+    {
+        let entry = vault.database.root.find_entry_mut(&target).ok_or("entry not found")?;
+        let pos = entry.attachments.iter().position(|a| a.name == name).ok_or("attachment not found")?;
+        entry.attachments.remove(pos);
+    }
+    // Drop binary data that is no longer referenced so deleted attachments
+    // do not linger in the KDBX4 inner header.
+    vault::compact_attachments(&mut vault.database);
     vault.dirty = true;
     Ok(())
 }
@@ -840,11 +871,14 @@ pub fn list_ssh_keys(id: String) -> Result<Vec<SshKeyInfo>, String> {
     let mut out = Vec::new();
     for (_group, entry) in vault::find_entries(&vault.database, None, "") {
         for attachment in &entry.attachments {
-            let bytes: &[u8] = if attachment.reference == usize::MAX || attachment.data.is_empty() {
-                vault.database.attachments.get(attachment.reference).map(|v| v.as_slice()).unwrap_or(&attachment.data)
+            let data = if !attachment.data.is_empty() {
+                attachment.data.clone()
+            } else if attachment.reference != usize::MAX {
+                vault.database.attachments.get(attachment.reference).cloned().unwrap_or_default()
             } else {
-                &attachment.data
+                Vec::new()
             };
+            let bytes = data.as_slice();
             if !crate::core::ssh_agent::looks_like_private_key(&attachment.name, bytes) {
                 continue;
             }
@@ -875,10 +909,12 @@ pub fn ssh_agent_add(id: String, entry_uuid: String, attachment: String) -> Resu
         }
         let entry = find(&vault.database.root, &target).ok_or("entry not found")?;
         let att = entry.attachments.iter().find(|a| a.name == attachment).ok_or("attachment not found")?;
-        if att.reference == usize::MAX || att.data.is_empty() {
-            vault.database.attachments.get(att.reference).cloned().unwrap_or_else(|| att.data.clone())
-        } else {
+        if !att.data.is_empty() {
             att.data.clone()
+        } else if att.reference != usize::MAX {
+            vault.database.attachments.get(att.reference).cloned().unwrap_or_default()
+        } else {
+            Vec::new()
         }
     };
     let comment = format!("Gardecrin: {entry_uuid}");
@@ -997,25 +1033,44 @@ pub fn export_group(id: String, group_uuid: String, path: String, password: Stri
     let target = vault::parse_uuid(&group_uuid).ok_or("invalid group uuid")?;
     let group = vault.database.root.find_group(&target).ok_or("group not found")?;
     let mut db = Database::new(&group.name, vault.database.kdf.clone(), vault.database.cipher.clone());
+    // A share file is protected by its own password only; never inherit the
+    // source vault's keyfile/YubiKey material.
     db.root = group.clone();
-    let bytes = format::save(&db, &password, vault.keyfile.clone())?;
+    if target == vault.database.root.uuid {
+        // Exporting the whole database: give the shared root a fresh identity
+        // so importing it back does not collide with the source root group.
+        db.root.uuid = *uuid::Uuid::new_v4().as_bytes();
+    }
+    db.meta.recycle_bin_enabled = false;
+    db.meta.recycle_bin_uuid = None;
+    let kdbx4 = db.is_kdbx4();
+    vault::remap_group_attachments(&mut db.root, &mut db.attachments, kdbx4);
+    let bytes = format::save(&db, &password, None)?;
     std::fs::write(&path, bytes).map_err(|e| format!("write share file: {e}"))?;
     Ok(())
 }
 
-/// Import a shared KDBX into the active database as a new group.
+/// Import (or re-sync) a shared KDBX group into the active database.
 pub fn import_group(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<String, String> {
     let bytes = std::fs::read(&path).map_err(|e| format!("read share file: {e}"))?;
     let keyfile = keyfile_path.as_deref().map(Path::new).map(keyfile::read_keyfile).transpose()?;
     let source = format::open(&bytes, &password, keyfile)?;
     let mut guard = vault::manager().lock().map_err(|e| e.to_string())?;
     let vault = guard.get_mut(&id)?;
+    let source_uuid = source.root.uuid;
+    let uuid_string = vault::uuid_string(&source_uuid);
+    // Repeat imports of the same shared group merge by UUID rather than
+    // creating duplicate groups with colliding identities.
+    if vault::merge_group_into(&mut vault.database, &source_uuid, &source.root).is_some() {
+        vault.dirty = true;
+        return Ok(uuid_string);
+    }
     let mut group = source.root.clone();
-    // Keep the imported group's identity for repeat syncs.
-    let uuid = vault::uuid_string(&group.uuid);
+    let kdbx4 = vault.database.is_kdbx4();
+    vault::remap_group_attachments(&mut group, &mut vault.database.attachments, kdbx4);
     vault.database.root.groups.push(group);
     vault.dirty = true;
-    Ok(uuid)
+    Ok(uuid_string)
 }
 
 pub fn merge_database(id: String, path: String, password: String, keyfile_path: Option<String>) -> Result<i32, String> {

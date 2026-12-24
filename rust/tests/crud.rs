@@ -7,11 +7,15 @@ use rust_lib_gardecrin::core::format;
 use rust_lib_gardecrin::core::model::Database;
 
 fn temp_kdbx() -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "gardecrin-crud-{}-{}.kdbx",
+        "gardecrin-crud-{}-{}-{}.kdbx",
         std::process::id(),
-        nanos
+        nanos,
+        seq
     ))
 }
 
@@ -363,4 +367,120 @@ fn cross_entry_references_resolve() {
     assert_eq!(login, "by-uuid:alice by-title:secret");
     api::close_database(id).unwrap();
     let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn attachment_roundtrip_replace_delete_and_save() {
+    let (id, path) = create();
+    let g = group_uuid(&id);
+    let a = api::create_entry(id.clone(), g.clone(), new_detail("A")).unwrap();
+    let b = api::create_entry(id.clone(), g, new_detail("B")).unwrap();
+    api::set_attachment(id.clone(), a.clone(), "one.txt".into(), b"first".to_vec()).unwrap();
+    api::set_attachment(id.clone(), a.clone(), "two.txt".into(), b"second".to_vec()).unwrap();
+    api::set_attachment(id.clone(), a.clone(), "one.txt".into(), b"replaced".to_vec()).unwrap();
+    api::set_attachment(id.clone(), b.clone(), "other.bin".into(), vec![1, 2, 3]).unwrap();
+
+    api::save_database(id.clone(), None).unwrap();
+    api::close_database(id.clone()).unwrap();
+    let info = api::open_database(api::OpenRequest {
+        path: path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+    })
+    .unwrap();
+    let id = info.id;
+    assert_eq!(api::get_attachment(id.clone(), a.clone(), "one.txt".into()).unwrap(), b"replaced");
+    assert_eq!(api::get_attachment(id.clone(), a.clone(), "two.txt".into()).unwrap(), b"second");
+    assert_eq!(api::get_attachment(id.clone(), b.clone(), "other.bin".into()).unwrap(), vec![1, 2, 3]);
+    let detail = api::get_entry(id.clone(), a.clone()).unwrap();
+    assert_eq!(detail.attachments.len(), 2, "same-name attachment must be replaced, not duplicated");
+
+    api::delete_attachment(id.clone(), a.clone(), "two.txt".into()).unwrap();
+    api::save_database(id.clone(), None).unwrap();
+    api::close_database(id.clone()).unwrap();
+    let info = api::open_database(api::OpenRequest {
+        path: path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+    })
+    .unwrap();
+    assert_eq!(api::get_attachment(info.id.clone(), a, "one.txt".into()).unwrap(), b"replaced");
+    assert_eq!(api::get_attachment(info.id.clone(), b, "other.bin".into()).unwrap(), vec![1, 2, 3]);
+    api::close_database(info.id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn keeshare_export_ignores_source_keyfile_and_import_is_idempotent() {
+    let (id, path) = create();
+    let kf = std::env::temp_dir().join(format!("gardecrin-kf-{}-{}.key", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    api::create_keyfile(kf.to_string_lossy().into_owned()).unwrap();
+    let kpath = temp_kdbx();
+    let info = api::create_database(api::CreateRequest {
+        path: kpath.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: Some(kf.to_string_lossy().into_owned()),
+        name: "Keyed".into(),
+        kdf: "AES-KDF".into(),
+        cipher: "AES-256-CBC".into(),
+        memory_mb: 16,
+        iterations: 6000,
+    }).unwrap();
+    let keyed_id = info.id;
+    // Use the non-keyfile vault as import target, export from keyed vault.
+    let target_id = id.clone();
+    api::close_database(keyed_id).unwrap();
+    let info = api::open_database(api::OpenRequest {
+        path: kpath.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: Some(kf.to_string_lossy().into_owned()),
+    }).unwrap();
+    let source_id = info.id;
+    api::create_entry(source_id.clone(), group_uuid(&source_id), new_detail("Shared")).unwrap();
+    let share = std::env::temp_dir().join(format!("gardecrin-share-keyed-{}-{}.kdbx", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    api::export_group(source_id.clone(), group_uuid(&source_id), share.to_string_lossy().into_owned(), "sharepw".into()).unwrap();
+    api::import_group(target_id.clone(), share.to_string_lossy().into_owned(), "sharepw".into(), None).unwrap();
+    let after_first = api::list_entries(target_id.clone(), None, String::new()).unwrap().len();
+    assert_eq!(after_first, 1);
+    api::import_group(target_id.clone(), share.to_string_lossy().into_owned(), "sharepw".into(), None).unwrap();
+    let after_second = api::list_entries(target_id.clone(), None, String::new()).unwrap().len();
+    assert_eq!(after_second, after_first, "re-import should merge, not duplicate");
+    api::close_database(source_id).unwrap();
+    api::close_database(target_id).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&kpath);
+    let _ = std::fs::remove_file(&kf);
+    let _ = std::fs::remove_file(&share);
+}
+
+#[test]
+fn merge_keeps_attachment_data_aligned() {
+    let (target_id, target_path) = create();
+    let (source_id, source_path) = create();
+    let source_group = group_uuid(&source_id);
+    let source_entry = api::create_entry(source_id.clone(), source_group.clone(), new_detail("FromSource")).unwrap();
+    api::set_attachment(source_id.clone(), source_entry, "source.txt".into(), b"source-data".to_vec()).unwrap();
+    api::save_database(source_id.clone(), None).unwrap();
+    api::close_database(source_id).unwrap();
+
+    let target_group = group_uuid(&target_id);
+    let target_entry = api::create_entry(target_id.clone(), target_group, new_detail("InTarget")).unwrap();
+    api::set_attachment(target_id.clone(), target_entry, "target.txt".into(), b"target-data".to_vec()).unwrap();
+    api::merge_database(target_id.clone(), source_path.to_string_lossy().into_owned(), "pw".into(), None).unwrap();
+    api::save_database(target_id.clone(), None).unwrap();
+    api::close_database(target_id.clone()).unwrap();
+
+    let info = api::open_database(api::OpenRequest {
+        path: target_path.to_string_lossy().into_owned(),
+        password: "pw".into(),
+        keyfile_path: None,
+    }).unwrap();
+    let entries = api::list_entries(info.id.clone(), None, String::new()).unwrap();
+    let from_source = entries.iter().find(|e| e.title == "FromSource").unwrap();
+    assert_eq!(api::get_attachment(info.id.clone(), from_source.uuid.clone(), "source.txt".into()).unwrap(), b"source-data");
+    let in_target = entries.iter().find(|e| e.title == "InTarget").unwrap();
+    assert_eq!(api::get_attachment(info.id.clone(), in_target.uuid.clone(), "target.txt".into()).unwrap(), b"target-data");
+    api::close_database(info.id).unwrap();
+    let _ = std::fs::remove_file(&target_path);
+    let _ = std::fs::remove_file(&source_path);
 }

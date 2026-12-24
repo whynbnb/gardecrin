@@ -330,19 +330,49 @@ fn dump_inner_header(db: &Database, stream_key: &[u8]) -> Vec<u8> {
 
 fn resolve_attachments(db: &mut Database) {
     let attachments = db.attachments.clone();
-    fn update(group: &mut Group, attachments: &[Vec<u8>]) {
+    let meta_binaries = db.meta.meta_binaries.clone();
+    let kdbx4 = db.is_kdbx4();
+    fn resolve(reference: usize, pool: &[Vec<u8>], meta: &[(String, Vec<u8>)]) -> Option<Vec<u8>> {
+        if let Some(data) = pool.get(reference) {
+            return Some(data.clone());
+        }
+        // KDBX3 binaries live in Meta/Binaries keyed by their ID attribute.
+        meta.iter()
+            .find(|(id, _)| id == &reference.to_string())
+            .or_else(|| meta.get(reference))
+            .map(|(_, data)| data.clone())
+    }
+    fn update(group: &mut Group, pool: &[Vec<u8>], meta: &[(String, Vec<u8>)], kdbx4: bool) {
         for entry in &mut group.entries {
             for att in &mut entry.attachments {
                 if att.reference != usize::MAX {
-                    att.data = attachments.get(att.reference).cloned().unwrap_or_default();
+                    if let Some(data) = resolve(att.reference, pool, meta) {
+                        att.data = data;
+                    }
+                }
+                // KDBX3 is always written inline; KDBX4 keeps pool references.
+                if !kdbx4 {
+                    att.reference = usize::MAX;
+                }
+            }
+            for history in &mut entry.history {
+                for att in &mut history.attachments {
+                    if att.reference != usize::MAX {
+                        if let Some(data) = resolve(att.reference, pool, meta) {
+                            att.data = data;
+                        }
+                    }
+                    if !kdbx4 {
+                        att.reference = usize::MAX;
+                    }
                 }
             }
         }
         for child in &mut group.groups {
-            update(child, attachments);
+            update(child, pool, meta, kdbx4);
         }
     }
-    update(&mut db.root, &attachments);
+    update(&mut db.root, &attachments, &meta_binaries, kdbx4);
 }
 
 fn open_with_composite(data: &[u8], header: &Header, composite: &[u8]) -> Result<Database, String> {

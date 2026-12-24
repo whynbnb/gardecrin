@@ -345,6 +345,125 @@ pub fn find_entries<'a>(
     out
 }
 
+fn remap_entry_attachments(entry: &mut Entry, pool: &mut Vec<Vec<u8>>, kdbx4: bool) {
+    for att in &mut entry.attachments {
+        if kdbx4 {
+            let data = std::mem::take(&mut att.data);
+            let idx = if let Some(pos) = pool.iter().position(|d| d == &data) {
+                pos
+            } else {
+                pool.push(data.clone());
+                pool.len() - 1
+            };
+            att.reference = idx;
+            att.data = data;
+        } else {
+            att.reference = usize::MAX;
+        }
+    }
+    for history in &mut entry.history {
+        remap_entry_attachments(history, pool, kdbx4);
+    }
+}
+
+/// Rewrite attachment references of a cloned group to target the destination
+/// database's binary pool (KDBX4) or inline storage (KDBX3).
+pub fn remap_group_attachments(group: &mut Group, pool: &mut Vec<Vec<u8>>, kdbx4: bool) {
+    for entry in &mut group.entries {
+        remap_entry_attachments(entry, pool, kdbx4);
+    }
+    for child in &mut group.groups {
+        remap_group_attachments(child, pool, kdbx4);
+    }
+}
+
+/// Rebuild the KDBX4 attachment pool from only the attachments still
+/// referenced by entries/history, dropping deleted binary data.
+pub fn compact_attachments(db: &mut Database) {
+    if !db.is_kdbx4() {
+        return;
+    }
+    let old_pool = db.attachments.clone();
+    let Database { root, attachments, header_attachments, .. } = db;
+    fn fix_entry(entry: &mut Entry, old: &[Vec<u8>], new: &mut Vec<Vec<u8>>) {
+        for att in &mut entry.attachments {
+            let data = if !att.data.is_empty() {
+                att.data.clone()
+            } else if att.reference < old.len() {
+                old[att.reference].clone()
+            } else {
+                Vec::new()
+            };
+            let idx = if let Some(pos) = new.iter().position(|d| d == &data) {
+                pos
+            } else {
+                new.push(data.clone());
+                new.len() - 1
+            };
+            att.reference = idx;
+            att.data = data;
+        }
+        for history in &mut entry.history {
+            fix_entry(history, old, new);
+        }
+    }
+    fn walk(group: &mut Group, old: &[Vec<u8>], new: &mut Vec<Vec<u8>>) {
+        for entry in &mut group.entries {
+            fix_entry(entry, old, new);
+        }
+        for child in &mut group.groups {
+            walk(child, old, new);
+        }
+    }
+    let mut new_pool = Vec::new();
+    walk(root, &old_pool, &mut new_pool);
+    *attachments = new_pool;
+    header_attachments.clear();
+}
+
+fn merge_group_tree(
+    target: &mut Group,
+    source: &Group,
+    pool: &mut Vec<Vec<u8>>,
+    kdbx4: bool,
+    changes: &mut usize,
+) {
+    if target.name != source.name || source.times.modified > target.times.modified {
+        target.name = source.name.clone();
+        target.icon_id = source.icon_id;
+        target.times = source.times.clone();
+        *changes += 1;
+    }
+    for entry in &source.entries {
+        if let Some(existing) = target.entries.iter_mut().find(|e| e.uuid == entry.uuid) {
+            if entry.times.modified > existing.times.modified {
+                let mut history = std::mem::take(&mut existing.history);
+                history.push(existing.clone());
+                let mut replacement = entry.clone();
+                replacement.history = history;
+                remap_entry_attachments(&mut replacement, pool, kdbx4);
+                *existing = replacement;
+                *changes += 1;
+            }
+        } else {
+            let mut added = entry.clone();
+            remap_entry_attachments(&mut added, pool, kdbx4);
+            target.entries.push(added);
+            *changes += 1;
+        }
+    }
+    for group in &source.groups {
+        if let Some(existing) = target.groups.iter_mut().find(|g| g.uuid == group.uuid) {
+            merge_group_tree(existing, group, pool, kdbx4, changes);
+        } else {
+            let mut added = group.clone();
+            remap_group_attachments(&mut added, pool, kdbx4);
+            target.groups.push(added);
+            *changes += 1;
+        }
+    }
+}
+
 pub fn merge(target: &mut Database, source: &Database) -> usize {
     let mut changes = 0;
     for deleted in &source.deleted_objects {
@@ -352,39 +471,28 @@ pub fn merge(target: &mut Database, source: &Database) -> usize {
             target.deleted_objects.push(deleted.clone());
         }
     }
-    fn merge_group(target: &mut Group, source: &Group, changes: &mut usize) {
-        if target.name != source.name || source.times.modified > target.times.modified {
-            target.name = source.name.clone();
-            target.icon_id = source.icon_id;
-            target.times = source.times.clone();
-            *changes += 1;
-        }
-        for entry in &source.entries {
-            if let Some(existing) = target.entries.iter_mut().find(|e| e.uuid == entry.uuid) {
-                if entry.times.modified > existing.times.modified {
-                    let mut history = std::mem::take(&mut existing.history);
-                    history.push(existing.clone());
-                    let mut replacement = entry.clone();
-                    replacement.history = history;
-                    *existing = replacement;
-                    *changes += 1;
-                }
-            } else {
-                target.entries.push(entry.clone());
-                *changes += 1;
-            }
-        }
-        for group in &source.groups {
-            if let Some(existing) = target.groups.iter_mut().find(|g| g.uuid == group.uuid) {
-                merge_group(existing, group, changes);
-            } else {
-                target.groups.push(group.clone());
-                *changes += 1;
-            }
-        }
-    }
-    merge_group(&mut target.root, &source.root, &mut changes);
+    let kdbx4 = target.is_kdbx4();
+    let Database { root, attachments, .. } = target;
+    merge_group_tree(root, &source.root, attachments, kdbx4, &mut changes);
     changes
+}
+
+/// Merge a source group into an existing target group with the same UUID.
+/// Returns `None` when no matching group exists in the target database.
+pub fn merge_group_into(db: &mut Database, group_uuid: &[u8; 16], source: &Group) -> Option<usize> {
+    let kdbx4 = db.is_kdbx4();
+    let Database { root, attachments, .. } = db;
+    if &root.uuid == group_uuid {
+        return None;
+    }
+    if root.find_group(group_uuid).is_none() {
+        return None;
+    }
+    let mut changes = 0;
+    if let Some(existing) = root.find_group_mut(group_uuid) {
+        merge_group_tree(existing, source, attachments, kdbx4, &mut changes);
+    }
+    Some(changes)
 }
 
 pub fn kdf_uuid_name(kdf: &Kdf) -> &'static str {

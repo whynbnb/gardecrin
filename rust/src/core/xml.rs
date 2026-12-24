@@ -289,7 +289,28 @@ pub fn parse_database(xml: &str, stream: &mut ProtectedStream) -> Result<(Meta, 
         if let Some(binaries) = m.child("Binaries") {
             meta.meta_binaries = binaries
                 .children("Binary")
-                .map(|b| (b.text_of("Key"), decode_attachment(&b.text_of("Value"))))
+                .map(|b| {
+                    // KDBX3: <Binary ID="0" Compressed="True">base64</Binary>
+                    // (older/alternative files may wrap the payload in <Value>).
+                    let id = b.attr("ID").unwrap_or("").to_string();
+                    let compressed = b.attr("Compressed").map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(false);
+                    let raw = b
+                        .child("Value")
+                        .map(|v| decode_attachment(&v.text))
+                        .unwrap_or_else(|| decode_attachment(&b.text));
+                    let data = if compressed {
+                        use std::io::Read;
+                        let mut out = Vec::new();
+                        flate2::read::GzDecoder::new(raw.as_slice())
+                            .read_to_end(&mut out)
+                            .map(|_| out)
+                            .unwrap_or_default()
+                    } else {
+                        raw
+                    };
+                    let key = if id.is_empty() { b.text_of("Key") } else { id };
+                    (key, data)
+                })
                 .collect();
         }
     }
@@ -367,7 +388,7 @@ fn protected_value(out: &mut String, value: &Value, stream: &mut ProtectedStream
     }
 }
 
-fn dump_entry(out: &mut String, entry: &Entry, stream: &mut ProtectedStream, kdbx4: bool) {
+fn dump_entry(out: &mut String, entry: &Entry, stream: &mut ProtectedStream, kdbx4: bool, binaries: &[Vec<u8>]) {
     out.push_str("<Entry>");
     tag(out, "UUID", &uuid_str(&entry.uuid));
     tag(out, "IconID", &entry.icon_id.to_string());
@@ -389,8 +410,8 @@ fn dump_entry(out: &mut String, entry: &Entry, stream: &mut ProtectedStream, kdb
         if kdbx4 {
             out.push_str(&format!("<Value Ref=\"{}\"/>", att.reference));
         } else {
-            let data = if att.reference == usize::MAX { &att.data } else { &Vec::new() };
-            tag(out, "Value", &B64.encode(data));
+            let id = binaries.iter().position(|d| d == &att.data).unwrap_or(0);
+            out.push_str(&format!("<Value Ref=\"{}\"/>", id));
         }
         out.push_str("</Binary>");
     }
@@ -408,14 +429,34 @@ fn dump_entry(out: &mut String, entry: &Entry, stream: &mut ProtectedStream, kdb
     if !entry.history.is_empty() {
         out.push_str("<History>");
         for h in &entry.history {
-            dump_entry(out, h, stream, kdbx4);
+            dump_entry(out, h, stream, kdbx4, binaries);
         }
         out.push_str("</History>");
     }
     out.push_str("</Entry>");
 }
 
-fn dump_group(out: &mut String, group: &Group, stream: &mut ProtectedStream, kdbx4: bool) {
+fn collect_binaries(entry: &Entry, out: &mut Vec<Vec<u8>>) {
+    for att in &entry.attachments {
+        if !out.iter().any(|d| d == &att.data) {
+            out.push(att.data.clone());
+        }
+    }
+    for h in &entry.history {
+        collect_binaries(h, out);
+    }
+}
+
+fn collect_group_binaries(group: &Group, out: &mut Vec<Vec<u8>>) {
+    for e in &group.entries {
+        collect_binaries(e, out);
+    }
+    for g in &group.groups {
+        collect_group_binaries(g, out);
+    }
+}
+
+fn dump_group(out: &mut String, group: &Group, stream: &mut ProtectedStream, kdbx4: bool, binaries: &[Vec<u8>]) {
     out.push_str("<Group>");
     tag(out, "UUID", &uuid_str(&group.uuid));
     tag(out, "Name", &group.name);
@@ -439,10 +480,10 @@ fn dump_group(out: &mut String, group: &Group, stream: &mut ProtectedStream, kdb
         out.push_str("</CustomData>");
     }
     for e in &group.entries {
-        dump_entry(out, e, stream, kdbx4);
+        dump_entry(out, e, stream, kdbx4, binaries);
     }
     for g in &group.groups {
-        dump_group(out, g, stream, kdbx4);
+        dump_group(out, g, stream, kdbx4, binaries);
     }
     out.push_str("</Group>");
 }
@@ -460,6 +501,10 @@ fn dump_custom_data(out: &mut String, data: &[(String, String)]) {
 
 pub fn dump_database(db: &Database, stream: &mut ProtectedStream) -> String {
     let kdbx4 = db.is_kdbx4();
+    let mut binaries = Vec::new();
+    if !kdbx4 {
+        collect_group_binaries(&db.root, &mut binaries);
+    }
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n<KeePassFile>");
     out.push_str("<Meta>");
     tag(&mut out, "Generator", &db.meta.generator);
@@ -499,20 +544,17 @@ pub fn dump_database(db: &Database, stream: &mut ProtectedStream) -> String {
     uuid_tag(&mut out, "LastTopVisibleGroup", &db.meta.last_top_visible_group);
     tag(&mut out, "HistoryMaxItems", &db.meta.history_max_items.to_string());
     tag(&mut out, "HistoryMaxSize", &db.meta.history_max_size.to_string());
-    if !kdbx4 && !db.meta.meta_binaries.is_empty() {
+    if !kdbx4 && !binaries.is_empty() {
         out.push_str("<Binaries>");
-        for (name, data) in &db.meta.meta_binaries {
-            out.push_str("<Binary>");
-            tag(&mut out, "Key", name);
-            tag(&mut out, "Value", &B64.encode(data));
-            out.push_str("</Binary>");
+        for (id, data) in binaries.iter().enumerate() {
+            out.push_str(&format!("<Binary ID=\"{}\" Compressed=\"False\">{}</Binary>", id, B64.encode(data)));
         }
         out.push_str("</Binaries>");
     }
     dump_custom_data(&mut out, &db.meta.custom_data);
     out.push_str("</Meta>");
     out.push_str("<Root>");
-    dump_group(&mut out, &db.root, stream, kdbx4);
+    dump_group(&mut out, &db.root, stream, kdbx4, &binaries);
     out.push_str("<DeletedObjects>");
     for (uuid, time) in &db.deleted_objects {
         out.push_str("<DeletedObject>");
