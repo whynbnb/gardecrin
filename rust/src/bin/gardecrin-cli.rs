@@ -3,14 +3,14 @@
 //! Subset of keepassxc-cli: inspect, search, show, add, generate, export,
 //! import. All cryptography goes through the same Rust core as the GUI.
 
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 use rust_lib_gardecrin::core::crypto::OuterCipher;
 use rust_lib_gardecrin::core::format;
 use rust_lib_gardecrin::core::generator::{self, GeneratorSpec};
 use rust_lib_gardecrin::core::keyfile;
-use rust_lib_gardecrin::core::model::{Database, Entry, Group, Kdf, Value};
+use rust_lib_gardecrin::core::model::{Database, Entry, Group, Kdf};
 
 fn usage() {
     eprintln!("gardecrin-cli — KeePass-compatible database tool\n\n\
@@ -23,7 +23,7 @@ Usage:\n\
   gardecrin-cli generate [--length N] [--no-symbols] [--words N]\n\
   gardecrin-cli export <file> [--password PASS] [--format csv|html]\n\
   gardecrin-cli import-csv <file> <csv> [--password PASS]\n\
-  gardecrin-cli merge <file> <other> [--password PASS] [--other-password PASS]\n\n\
+  gardecrin-cli merge <file> <other> [--password PASS] [--keyfile FILE] [--other-password PASS] [--other-keyfile FILE]\n\n\
 If --password is omitted, it is read from stdin (no echo on Windows).");
 }
 
@@ -33,6 +33,8 @@ struct Args {
     extra: Vec<String>,
     password: Option<String>,
     keyfile: Option<PathBuf>,
+    other_password: Option<String>,
+    other_keyfile: Option<PathBuf>,
     name: Option<String>,
     user: Option<String>,
     entry_password: Option<String>,
@@ -49,6 +51,7 @@ fn parse_args() -> Result<Args, String> {
     let cmd = it.next().ok_or("missing command")?;
     let mut args = Args {
         cmd, file: None, extra: vec![], password: None, keyfile: None,
+        other_password: None, other_keyfile: None,
         name: None, user: None, entry_password: None, url: None, field: None,
         format: None, length: None, words: None, no_symbols: false,
     };
@@ -56,6 +59,8 @@ fn parse_args() -> Result<Args, String> {
         match a.as_str() {
             "--password" => args.password = Some(it.next().ok_or("--password needs value")?),
             "--keyfile" => args.keyfile = Some(PathBuf::from(it.next().ok_or("--keyfile needs value")?)),
+            "--other-password" => args.other_password = Some(it.next().ok_or("--other-password needs value")?),
+            "--other-keyfile" => args.other_keyfile = Some(PathBuf::from(it.next().ok_or("--other-keyfile needs value")?)),
             "--name" => args.name = Some(it.next().ok_or("--name needs value")?),
             "--user" => args.user = Some(it.next().ok_or("--user needs value")?),
             "--entry-password" => args.entry_password = Some(it.next().ok_or("--entry-password needs value")?),
@@ -223,18 +228,71 @@ fn run() -> Result<(), String> {
                     }
                 }
                 "import-csv" => {
+                    fn parse_line(line: &str) -> Vec<String> {
+                        let mut out = Vec::new();
+                        let mut cur = String::new();
+                        let mut quoted = false;
+                        let mut chars = line.chars().peekable();
+                        while let Some(c) = chars.next() {
+                            if c == '"' {
+                                if quoted && chars.peek() == Some(&'"') {
+                                    cur.push('"');
+                                    chars.next();
+                                } else {
+                                    quoted = !quoted;
+                                }
+                            } else if c == ',' && !quoted {
+                                out.push(std::mem::take(&mut cur));
+                            } else {
+                                cur.push(c);
+                            }
+                        }
+                        out.push(cur);
+                        out
+                    }
+                    fn ensure_group<'a>(group: &'a mut Group, parts: &[&str]) -> &'a mut Group {
+                        if parts.is_empty() {
+                            return group;
+                        }
+                        let name = parts[0];
+                        if !group.groups.iter().any(|g| g.name == name) {
+                            group.groups.push(Group::new(name.to_string()));
+                        }
+                        let idx = group.groups.iter().position(|g| g.name == name).unwrap();
+                        ensure_group(&mut group.groups[idx], &parts[1..])
+                    }
                     let csv_path = PathBuf::from(args.extra.first().ok_or("missing csv path")?);
                     let content = std::fs::read_to_string(&csv_path).map_err(|e| e.to_string())?;
+                    let mut lines = content.lines().filter(|l| !l.trim().is_empty());
+                    let header = parse_line(lines.next().ok_or("empty csv")?);
+                    let col = |name: &str| header.iter().position(|h| h.trim().eq_ignore_ascii_case(name));
+                    let (gi, ti, ui, pi, li, ni) = (
+                        col("Group"), col("Title"), col("UserName"),
+                        col("Password"), col("URL"), col("Notes"),
+                    );
                     let mut count = 0;
-                    for line in content.lines().skip(1).filter(|l| !l.trim().is_empty()) {
-                        let cells: Vec<&str> = line.split(',').collect();
-                        if cells.len() < 4 { continue; }
+                    for line in lines {
+                        let cells = parse_line(line);
+                        let get = |idx: Option<usize>| -> String {
+                            idx.and_then(|i| cells.get(i)).cloned().unwrap_or_default()
+                        };
                         let mut e = Entry::new();
-                        e.set("Title", cells[1].trim().to_string(), None);
-                        e.set("UserName", cells[2].trim().to_string(), None);
-                        e.set("Password", cells[3].trim().to_string(), Some(true));
-                        if cells.len() > 4 { e.set("URL", cells[4].trim().to_string(), None); }
-                        db.root.entries.push(e);
+                        e.set("Title", get(ti), None);
+                        e.set("UserName", get(ui), None);
+                        e.set("Password", get(pi), Some(true));
+                        e.set("URL", get(li), None);
+                        let notes = get(ni);
+                        if !notes.is_empty() {
+                            e.set("Notes", notes, None);
+                        }
+                        let tags = get(col("Tags"));
+                        if !tags.is_empty() {
+                            e.tags = tags;
+                        }
+                        let group_name = get(gi);
+                        let parts: Vec<&str> = group_name.split('/').map(str::trim).filter(|s| !s.is_empty()).collect();
+                        let group = ensure_group(&mut db.root, &parts);
+                        group.entries.push(e);
                         count += 1;
                     }
                     save_db(&args, &db)?;
@@ -243,8 +301,10 @@ fn run() -> Result<(), String> {
                 "merge" => {
                     let other_path = PathBuf::from(args.extra.first().ok_or("missing other file")?);
                     let bytes = std::fs::read(&other_path).map_err(|e| e.to_string())?;
-                    let other_pw = args.password.clone().unwrap_or_default();
-                    let source = format::open(&bytes, &other_pw, None)?;
+                    let other_pw = args.other_password.clone().or_else(|| args.password.clone()).unwrap_or_default();
+                    let other_keyfile = args.other_keyfile.as_ref().or(args.keyfile.as_ref());
+                    let other_key = keyfile_bytes(other_keyfile)?;
+                    let source = format::open(&bytes, &other_pw, other_key)?;
                     let changes = rust_lib_gardecrin::core::vault::merge(&mut db, &source);
                     save_db(&args, &db)?;
                     println!("merged {changes} changes");

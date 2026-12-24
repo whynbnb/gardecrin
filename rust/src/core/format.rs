@@ -464,7 +464,11 @@ fn open_with_composite(data: &[u8], header: &Header, composite: &[u8]) -> Result
         meta,
         root,
         deleted_objects,
-        public_custom_data: VariantDict::new(),
+        // Preserve KDBX4 public custom data (header field 12) untouched.
+        public_custom_data: header
+            .get(12)
+            .and_then(|raw| variant::parse(raw).ok())
+            .unwrap_or_else(VariantDict::new),
     };
     if !header.kdbx4 {
         db.transform_seed = match &db.kdf { Kdf::Aes { seed, .. } => seed.clone(), _ => Vec::new() };
@@ -499,7 +503,7 @@ fn dump_header_4(_db: &Database, master_seed: &[u8], iv: &[u8], kdf_dict: &Varia
     out.extend_from_slice(&SIG1.to_le_bytes());
     out.extend_from_slice(&SIG2.to_le_bytes());
     out.extend_from_slice(&0x00040001u32.to_le_bytes());
-    let mut field = |id: u8, value: &[u8], out: &mut Vec<u8>| {
+    let field = |id: u8, value: &[u8], out: &mut Vec<u8>| {
         out.push(id);
         out.extend_from_slice(&(value.len() as u32).to_le_bytes());
         out.extend_from_slice(value);
@@ -521,7 +525,7 @@ fn dump_header_3(db: &Database, master_seed: &[u8], iv: &[u8], transform_seed: &
     out.extend_from_slice(&SIG1.to_le_bytes());
     out.extend_from_slice(&SIG2.to_le_bytes());
     out.extend_from_slice(&0x00030001u32.to_le_bytes());
-    let mut field = |id: u8, value: &[u8], out: &mut Vec<u8>| {
+    let field = |id: u8, value: &[u8], out: &mut Vec<u8>| {
         out.push(id);
         out.extend_from_slice(&(value.len() as u16).to_le_bytes());
         out.extend_from_slice(value);

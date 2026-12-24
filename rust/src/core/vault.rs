@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use crate::core::crypto::{OuterCipher, KDF_ARGON2ID, KDF_AES};
+use crate::core::crypto::{OuterCipher, KDF_ARGON2ID};
 use crate::core::format;
 use crate::core::keyfile;
 use crate::core::model::*;

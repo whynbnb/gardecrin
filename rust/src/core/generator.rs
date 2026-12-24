@@ -1,5 +1,4 @@
 use rand::seq::SliceRandom;
-use rand::Rng;
 
 #[derive(Clone, Debug)]
 pub struct GeneratorSpec {
