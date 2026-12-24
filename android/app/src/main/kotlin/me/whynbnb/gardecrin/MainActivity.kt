@@ -7,7 +7,7 @@ import android.security.keystore.KeyProperties
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -18,7 +18,7 @@ import java.security.PublicKey
 import java.util.concurrent.Executor
 import javax.crypto.Cipher
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private val channelName = "dev.gardecrin/biometric"
     private val alias = "gardecrin_master"
     private val prefsName = "gardecrin_secure"

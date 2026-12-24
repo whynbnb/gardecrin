@@ -5,6 +5,7 @@
 //! slot (1 or 2) and the device replies with HMAC-SHA1(secret, challenge).
 //! The response can be used as an additional key component for a database.
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use hidapi::HidApi;
 
 const YUBICO_VID: u16 = 0x1050;
@@ -22,11 +23,13 @@ pub struct YubiKeyInfo {
     pub serial: String,
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn open_api() -> Result<HidApi, String> {
     HidApi::new().map_err(|e| format!("initialize HID: {e}"))
 }
 
 /// List connected YubiKeys.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn list_devices() -> Result<Vec<YubiKeyInfo>, String> {
     let api = open_api()?;
     let mut out = Vec::new();
@@ -41,7 +44,19 @@ pub fn list_devices() -> Result<Vec<YubiKeyInfo>, String> {
     Ok(out)
 }
 
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn list_devices() -> Result<Vec<YubiKeyInfo>, String> {
+    Ok(Vec::new())
+}
+
 /// Perform HMAC-SHA1 challenge-response on the given slot (1 or 2).
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn challenge_response(_slot: u8, _challenge: &[u8]) -> Result<Vec<u8>, String> {
+    Err("YubiKey HID challenge-response is not supported on this platform".into())
+}
+
+/// Perform HMAC-SHA1 challenge-response on the given slot (1 or 2).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn challenge_response(slot: u8, challenge: &[u8]) -> Result<Vec<u8>, String> {
     if slot != 1 && slot != 2 { return Err("slot must be 1 or 2".into()); }
     if challenge.is_empty() || challenge.len() > MAX_CHALLENGE {
