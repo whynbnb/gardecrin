@@ -162,7 +162,10 @@ class _UnlockScreenState extends State<UnlockScreen> {
     }
     if (widget.controller.isUnlocked && _remember && _biometricAvailable) {
       final ok = await _biometric.authenticate('确认启用生物识别解锁');
-      if (ok) await _biometric.storeSecret(password);
+      if (ok) {
+        final stored = await _biometric.storeSecret(password);
+        if (!stored && mounted) _showError('生物识别存储失败');
+      }
     }
   }
 

@@ -7,6 +7,8 @@
 #include <winrt/Windows.Security.Credentials.h>
 #include <winrt/Windows.Security.Credentials.UI.h>
 
+#include <windows.h>
+
 #include <optional>
 #include <string>
 
@@ -15,12 +17,30 @@ namespace {
 constexpr const wchar_t* kResource = L"gardecrin";
 constexpr const wchar_t* kUser = L"master-password";
 
+// Flutter standard codec transmits Dart strings as UTF-8. Widen/narrow using
+// the Win32 UTF-8 code page instead of byte-wise casts so non-ASCII master
+// passwords survive the round-trip.
 std::wstring ToWide(const std::string& value) {
-  return std::wstring(value.begin(), value.end());
+  if (value.empty()) return {};
+  int size = MultiByteToWideChar(CP_UTF8, 0, value.data(),
+                                 static_cast<int>(value.size()), nullptr, 0);
+  if (size <= 0) return {};
+  std::wstring out(static_cast<size_t>(size), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()),
+                      out.data(), size);
+  return out;
 }
 
 std::string ToNarrow(const std::wstring& value) {
-  return std::string(value.begin(), value.end());
+  if (value.empty()) return {};
+  int size = WideCharToMultiByte(CP_UTF8, 0, value.data(),
+                                 static_cast<int>(value.size()), nullptr, 0,
+                                 nullptr, nullptr);
+  if (size <= 0) return {};
+  std::string out(static_cast<size_t>(size), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()),
+                      out.data(), size, nullptr, nullptr);
+  return out;
 }
 
 winrt::Windows::Security::Credentials::PasswordVault Vault() {
@@ -49,24 +69,31 @@ std::optional<std::wstring> StoredSecret() {
   return std::nullopt;
 }
 
-void StoreSecret(const std::wstring& secret) {
-  auto vault = Vault();
+bool StoreSecret(const std::wstring& secret) {
   try {
-    auto existing = vault.RetrieveAll(kResource, kUser);
-    for (uint32_t i = 0; i < existing.Size(); ++i) {
-      vault.Remove(existing.GetAt(i));
+    auto vault = Vault();
+    try {
+      auto existing = vault.RetrieveAll(kResource, kUser);
+      for (uint32_t i = 0; i < existing.Size(); ++i) {
+        vault.Remove(existing.GetAt(i));
+      }
+    } catch (...) {
     }
+    winrt::Windows::Security::Credentials::PasswordCredential credential(
+        kResource, kUser, secret);
+    vault.Add(credential);
+    return true;
   } catch (...) {
+    return false;
   }
-  winrt::Windows::Security::Credentials::PasswordCredential credential(kResource, kUser, secret);
-  vault.Add(credential);
 }
 
 bool RequestVerification() {
   using winrt::Windows::Security::Credentials::UI::UserConsentVerifier;
   using winrt::Windows::Security::Credentials::UI::UserConsentVerificationResult;
   try {
-    auto result = UserConsentVerifier::RequestVerificationAsync(L"验证身份以解锁密码库").get();
+    auto result = UserConsentVerifier::RequestVerificationAsync(
+        L"Verify your identity to unlock the vault").get();
     return result == UserConsentVerificationResult::Consented;
   } catch (...) {
     return false;
@@ -113,9 +140,12 @@ void RegisterBiometricPlugin(flutter::BinaryMessenger* messenger) {
             result->Error("ARG", "secret missing");
             return;
           }
-          auto secret = std::get<std::string>(it->second);
-          StoreSecret(ToWide(secret));
-          result->Success(Value(true));
+          auto* secret = std::get_if<std::string>(&it->second);
+          if (secret == nullptr) {
+            result->Error("ARG", "secret must be a string");
+            return;
+          }
+          result->Success(Value(StoreSecret(ToWide(*secret))));
         } else if (call.method_name() == "loadSecret") {
           auto secret = StoredSecret();
           if (secret) {

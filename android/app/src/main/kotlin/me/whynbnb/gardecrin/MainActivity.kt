@@ -38,7 +38,7 @@ class MainActivity : FlutterActivity() {
             "hasSecret" -> result.success(prefs().contains(secretKey))
             "authenticate" -> {
                 val reason = call.argument<String>("reason") ?: "验证身份以解锁密码库"
-                prompt(reason, null, result) { result.success(true) }
+                prompt(reason, null, result, { result.success(true) }, { result.success(false) })
             }
             "storeSecret" -> {
                 val secret = call.argument<String>("secret")
@@ -65,7 +65,7 @@ class MainActivity : FlutterActivity() {
                 try {
                     val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
                     cipher.init(Cipher.DECRYPT_MODE, privateKey())
-                    prompt("解锁密码库", cipher, result) { active ->
+                    prompt("解锁密码库", cipher, result, { active ->
                         if (active == null) {
                             result.success(null)
                             return@prompt
@@ -76,7 +76,7 @@ class MainActivity : FlutterActivity() {
                         } catch (e: Exception) {
                             result.success(null)
                         }
-                    }
+                    }, { result.success(null) })
                 } catch (e: Exception) {
                     result.error("LOAD", e.message, null)
                 }
@@ -142,7 +142,8 @@ class MainActivity : FlutterActivity() {
         reason: String,
         crypto: Cipher?,
         methodResult: MethodChannel.Result,
-        onSuccess: (Cipher?) -> Unit
+        onSuccess: (Cipher?) -> Unit,
+        onFailure: () -> Unit
     ) {
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Gardecrin")
@@ -160,7 +161,9 @@ class MainActivity : FlutterActivity() {
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                methodResult.success(false)
+                // Report failure in the caller's expected type: authenticate
+                // returns Boolean, loadSecret returns String? (null).
+                onFailure()
             }
 
             override fun onAuthenticationFailed() {

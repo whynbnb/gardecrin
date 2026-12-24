@@ -775,10 +775,10 @@ class _SettingsDialogState extends State<SettingsDialog> {
     if (entered == null) return;
     final ok = await _biometric.authenticate('确认启用生物识别');
     if (!ok) return;
-    await _biometric.storeSecret(entered);
+    final stored = await _biometric.storeSecret(entered);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已为当前密码启用生物识别')),
+        SnackBar(content: Text(stored ? '已为当前密码启用生物识别' : '生物识别存储失败')),
       );
     }
   }
