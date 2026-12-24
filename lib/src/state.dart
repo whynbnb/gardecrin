@@ -49,13 +49,7 @@ class VaultController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Close any open session so that at most one database is ever unlocked.
-  Future<void> _closeActiveSession() async {
-    if (activeId != null) {
-      api.closeDatabase(id: activeId!);
-    } else {
-      api.closeAllDatabases();
-    }
+  void _clearSessionState() {
     activeId = null;
     activePath = null;
     groups = [];
@@ -65,6 +59,30 @@ class VaultController extends ChangeNotifier {
     meta = null;
     selectedGroupUuid = null;
     query = '';
+  }
+
+  /// Close any open session so that at most one database is ever unlocked.
+  /// Unsaved changes are saved first; if saving fails the session is kept open
+  /// and the error propagates so the caller can abort the switch.
+  Future<void> _closeActiveSession() async {
+    final oldId = activeId;
+    if (oldId != null) {
+      try {
+        if (api.databaseDirty(id: oldId)) {
+          await api.saveDatabase(id: oldId);
+        }
+        api.closeDatabase(id: oldId);
+      } catch (e) {
+        if (e.toString().contains('session not found')) {
+          api.closeAllDatabases();
+        } else {
+          rethrow;
+        }
+      }
+    } else {
+      api.closeAllDatabases();
+    }
+    _clearSessionState();
   }
 
   Future<void> open(String path, String password, String? keyfilePath) async {
@@ -498,18 +516,24 @@ class VaultController extends ChangeNotifier {
     });
   }
 
-  Future<void> lock() async {
+  Future<void> lock({bool force = false}) async {
     _autoLockTimer?.cancel();
+    final id = activeId;
+    if (id != null) {
+      try {
+        if (api.databaseDirty(id: id)) {
+          await api.saveDatabase(id: id);
+        }
+      } catch (e) {
+        if (!force) {
+          error = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+          notifyListeners();
+          return;
+        }
+      }
+    }
     api.closeAllDatabases();
-    activeId = null;
-    activePath = null;
-    groups = [];
-    rows = [];
-    detail = null;
-    totp = null;
-    meta = null;
-    selectedGroupUuid = null;
-    query = '';
+    _clearSessionState();
     error = null;
     vaults = [];
     notifyListeners();
@@ -525,7 +549,8 @@ class VaultController extends ChangeNotifier {
     _autoLockTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       if (activeId == null) return;
       if (DateTime.now().difference(_lastActivity) >= autoLockDelay) {
-        lock();
+        // Security lock must happen even if saving fails (e.g. read-only file).
+        lock(force: true);
       }
     });
   }
@@ -552,7 +577,7 @@ class VaultController extends ChangeNotifier {
   Future<void> _handleError(Object e) async {
     final message = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
     if (message.contains('session not found')) {
-      await lock();
+      await lock(force: true);
       error = null;
       return;
     }

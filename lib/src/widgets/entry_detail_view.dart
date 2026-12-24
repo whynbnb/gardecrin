@@ -134,7 +134,13 @@ class _EntryDetailViewState extends State<EntryDetailView> {
                   await Future.delayed(const Duration(seconds: 2));
                   try {
                     await AppPaths.autoType(username, password);
-                  } catch (_) {}
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('自动输入失败：$e')),
+                      );
+                    }
+                  }
                 },
         ),
         if (totp != null) const SizedBox(height: 14),
@@ -178,7 +184,13 @@ class _EntryDetailViewState extends State<EntryDetailView> {
                         } else {
                           await AppPaths.openUrl(url);
                         }
-                      } catch (_) {}
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('无法打开链接：$e')),
+                          );
+                        }
+                      }
                     },
             ),
           ],

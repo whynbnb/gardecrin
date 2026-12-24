@@ -272,6 +272,13 @@ pub fn close_database(id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the open session has unsaved modifications.
+#[flutter_rust_bridge::frb(sync)]
+pub fn database_dirty(id: String) -> Result<bool, String> {
+    let guard = vault::manager().lock().map_err(|e| e.to_string())?;
+    Ok(guard.get(&id)?.dirty)
+}
+
 #[flutter_rust_bridge::frb(sync)]
 pub fn close_all_databases() {
     if let Ok(mut guard) = vault::manager().lock() {

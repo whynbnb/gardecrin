@@ -634,3 +634,16 @@ fn csv_roundtrip_handles_quotes_commas_and_newlines() {
     let _ = std::fs::remove_file(&target_path);
     let _ = std::fs::remove_file(&csv_path);
 }
+
+#[test]
+fn dirty_flag_tracks_unsaved_changes() {
+    let (id, path) = create();
+    assert!(!api::database_dirty(id.clone()).unwrap());
+    let g = group_uuid(&id);
+    api::create_entry(id.clone(), g, new_detail("Dirty")).unwrap();
+    assert!(api::database_dirty(id.clone()).unwrap());
+    api::save_database(id.clone(), None).unwrap();
+    assert!(!api::database_dirty(id.clone()).unwrap());
+    api::close_database(id).unwrap();
+    let _ = std::fs::remove_file(&path);
+}
