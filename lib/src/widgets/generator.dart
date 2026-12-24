@@ -21,8 +21,15 @@ class _GeneratorSheetState extends State<GeneratorSheet> {
   bool _ambiguous = false;
   int _words = 4;
   String _separator = '-';
+  final _separatorController = TextEditingController(text: '-');
   String _capitalization = 'lower';
   String _value = '';
+
+  @override
+  void dispose() {
+    _separatorController.dispose();
+    super.dispose();
+  }
 
   api.GeneratorRequest get _request => api.GeneratorRequest(
         length: _length,
@@ -122,7 +129,7 @@ class _GeneratorSheetState extends State<GeneratorSheet> {
                   _chip('大写', _upper, (v) => _toggle(() => _upper = v)),
                   _chip('数字', _digits, (v) => _toggle(() => _digits = v)),
                   _chip('符号', _symbols, (v) => _toggle(() => _symbols = v)),
-                  _chip('易混淆字符', _ambiguous, (v) => _toggle(() => _ambiguous = v)),
+                  _chip('包含易混淆字符', _ambiguous, (v) => _toggle(() => _ambiguous = v)),
                 ],
               ),
             ] else ...[
@@ -143,6 +150,7 @@ class _GeneratorSheetState extends State<GeneratorSheet> {
                 },
               ),
               TextField(
+                controller: _separatorController,
                 decoration: const InputDecoration(labelText: '分隔符', border: InputBorder.none),
                 onChanged: (v) {
                   _separator = v;

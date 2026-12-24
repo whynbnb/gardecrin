@@ -9,13 +9,20 @@ class _EditableField {
   String key;
   String value;
   bool protected;
+  bool obscured;
+  late TextEditingController keyController;
   late TextEditingController valueController;
 
-  _EditableField({required this.key, required this.value, required this.protected}) {
+  _EditableField({required this.key, required this.value, required this.protected})
+      : obscured = protected {
+    keyController = TextEditingController(text: key);
     valueController = TextEditingController(text: value);
   }
 
-  void dispose() => valueController.dispose();
+  void dispose() {
+    keyController.dispose();
+    valueController.dispose();
+  }
 }
 
 class EntryEditorPage extends StatefulWidget {
@@ -94,7 +101,7 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
         historyCount: widget.existing?.historyCount ?? 0,
         hasTotp: widget.existing?.hasTotp ?? false,
         expires: _expires,
-        expiry: _expires ? _expiry.toUtc().toIso8601String() : '',
+        expiry: _expires ? _expiry.toUtc().toIso8601String() : (widget.existing?.expiry ?? ''),
         customIconUuid: _customIconUuid ?? '',
       );
       await widget.controller.upsertEntry(detail);
@@ -177,7 +184,10 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
             decoration: const InputDecoration(labelText: '标题', prefixIcon: Icon(Icons.title)),
             onChanged: (value) {
               final index = _fields.indexWhere((f) => f.key == 'Title');
-              if (index >= 0) _fields[index].value = value;
+              if (index >= 0) {
+                _fields[index].value = value;
+                _fields[index].valueController.text = value;
+              }
             },
           ),
           TextField(
@@ -215,7 +225,10 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
             ),
           ),
           const SizedBox(height: 12),
-          for (var i = 0; i < _fields.length; i++) _fieldTile(i),
+          // Title is edited by the dedicated field above; don't render a
+          // second, unsynchronised Title row.
+          for (var i = 0; i < _fields.length; i++)
+            if (_fields[i].key != 'Title') _fieldTile(i),
           TextButton.icon(
             onPressed: () {
               setState(() {
@@ -241,9 +254,9 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
             SizedBox(
               width: 130,
               child: TextField(
-                controller: TextEditingController(text: field.key),
+                controller: field.keyController,
                 decoration: const InputDecoration(labelText: '字段名', isDense: true),
-                onChanged: (v) => field.key = v,
+                onChanged: (v) => setState(() => field.key = v),
               ),
             ),
             const SizedBox(width: 8),
@@ -251,17 +264,27 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
               child: TextField(
                 controller: field.valueController,
                 maxLines: field.key == 'Notes' ? 4 : 1,
-                obscureText: false,
+                obscureText: field.protected && field.obscured,
                 decoration: InputDecoration(
                   labelText: '值',
                   isDense: true,
-                  suffixIcon: field.key == 'Password'
-                      ? IconButton(
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (field.key == 'Password')
+                        IconButton(
                           tooltip: '生成密码',
                           icon: const Icon(Icons.casino),
                           onPressed: () => _openGenerator(index),
-                        )
-                      : null,
+                        ),
+                      if (field.protected)
+                        IconButton(
+                          tooltip: field.obscured ? '显示' : '隐藏',
+                          icon: Icon(field.obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                          onPressed: () => setState(() => field.obscured = !field.obscured),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
