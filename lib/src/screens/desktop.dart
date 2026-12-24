@@ -8,6 +8,7 @@ import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
 import '../widgets/common.dart';
+import '../widgets/empty_password_warning.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
 import '../widgets/keeshare_dialog.dart';
@@ -964,11 +965,17 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       alignment: Alignment.centerLeft,
                       child: FilledButton.tonal(
                         onPressed: () async {
-                          await c.changePassword(
-                            _password.text,
-                            _keyfile.text.trim().isEmpty ? null : _keyfile.text.trim(),
-                          );
-                          if (mounted) Navigator.pop(context);
+                          final keyfile = _keyfile.text.trim().isEmpty ? null : _keyfile.text.trim();
+                          if (_password.text.isEmpty) {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              barrierDismissible: false,
+                              builder: (_) => EmptyPasswordWarning(withKeyfile: keyfile != null, changing: true),
+                            );
+                            if (confirmed != true) return;
+                          }
+                          await c.changePassword(_password.text, keyfile);
+                          if (mounted && c.error == null) Navigator.pop(context);
                         },
                         child: const Text('应用并保存'),
                       ),
