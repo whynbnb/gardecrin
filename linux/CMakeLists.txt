@@ -90,6 +90,17 @@ install(CODE "
 
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
+set(APP_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/assets/me.whynbnb.gardecrin.png")
+
+install(FILES "${APP_ICON_FILE}"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/icons"
+  RENAME "me.whynbnb.gardecrin.png"
+  COMPONENT Runtime)
+
+install(FILES "${APP_ICON_FILE}"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/512x512/apps"
+  RENAME "me.whynbnb.gardecrin.png"
+  COMPONENT Runtime)
 
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
