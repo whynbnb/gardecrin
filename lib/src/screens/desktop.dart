@@ -8,6 +8,7 @@ import '../platform/biometric.dart';
 import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
+import '../widgets/about_dialog.dart';
 import '../widgets/common.dart';
 import '../widgets/empty_password_warning.dart';
 import '../widgets/entry_detail_view.dart';
@@ -72,6 +73,10 @@ class _DesktopShellState extends State<DesktopShell> {
     );
   }
 
+  Future<void> _about() async {
+    await showGardecrinAbout(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -93,6 +98,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 searchFocus: _searchFocus,
                 onSettings: _settings,
                 onSwitchVault: _switchVault,
+                onAbout: _about,
               ),
               Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
               Expanded(
@@ -137,6 +143,7 @@ class _TopBar extends StatelessWidget {
   final FocusNode searchFocus;
   final VoidCallback onSettings;
   final VoidCallback onSwitchVault;
+  final VoidCallback onAbout;
 
   const _TopBar({
     required this.controller,
@@ -144,6 +151,7 @@ class _TopBar extends StatelessWidget {
     required this.searchFocus,
     required this.onSettings,
     required this.onSwitchVault,
+    required this.onAbout,
   });
 
   @override
@@ -248,6 +256,11 @@ class _TopBar extends StatelessWidget {
             icon: Icons.save_rounded,
             tooltip: '保存到文件',
             onPressed: controller.save,
+          ),
+          _ActionButton(
+            icon: Icons.info_outline_rounded,
+            tooltip: '关于 $appDisplayName',
+            onPressed: onAbout,
           ),
           _ActionButton(
             icon: Icons.settings_rounded,

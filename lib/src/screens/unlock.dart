@@ -6,6 +6,7 @@ import '../platform/paths.dart';
 import '../platform/vault_registry.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
+import '../widgets/about_dialog.dart';
 import '../widgets/common.dart';
 import '../widgets/empty_password_warning.dart';
 import '../widgets/yubikey_dialog.dart';
@@ -255,6 +256,11 @@ class _UnlockScreenState extends State<UnlockScreen> {
                               Text('KeePass / KeePassXC 兼容密码库', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
                             ],
                           ),
+                        ),
+                        IconButton(
+                          tooltip: '关于 $appDisplayName',
+                          icon: const Icon(Icons.info_outline_rounded),
+                          onPressed: () => showGardecrinAbout(context),
                         ),
                         if (_showForm)
                           IconButton(

@@ -5,6 +5,7 @@ import '../platform/biometric.dart';
 import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
+import '../widgets/about_dialog.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_detail_view.dart';
 import '../widgets/entry_editor.dart';
@@ -563,8 +564,16 @@ class _MobileSettingsState extends State<_MobileSettings> {
             },
           ),
         ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.info_outline_rounded),
+          title: const Text('关于 $appDisplayName'),
+          subtitle: const Text('版本 $appVersion · 开源协议 · 上游仓库'),
+          onTap: () => showGardecrinAbout(context),
+        ),
+      ),
       const ListTile(
-        leading: Icon(Icons.info_outline),
+        leading: Icon(Icons.verified_user_outlined),
         title: Text('兼容 KDBX 3.1 / 4.x'),
         subtitle: Text('数据仅在本机解密；Rust 负责全部密码学逻辑。'),
       ),
