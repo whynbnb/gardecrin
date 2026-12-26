@@ -1,5 +1,7 @@
 # 功能清单与架构
 
+[English](../en/FEATURES.md) | **简体中文**
+
 ## 核心能力
 
 - **格式**：KDBX 3.1 / 4.0 / 4.1 读写；AES-256-CBC、ChaCha20、Twofish-256-CBC；AES-KDF、Argon2d、Argon2id；GZip、hashed/HMAC 块流；Salsa20/ChaCha20/ARC4 保护流。

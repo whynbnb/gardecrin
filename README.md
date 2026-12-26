@@ -1,29 +1,48 @@
+[简体中文](README.zh-CN.md) | **English**
+
+<p align="center">
+  <img src="assets/icon/gardecrin.png" alt="Gardecrin app icon" width="128" />
+</p>
+
 # Gardecrin
 
-跨平台密码管理器，核心逻辑全部由 Rust 实现，Flutter 只负责显示与交互。
+> Built with Vibe Coding (DeepSeek V4.1 Flash 1214 / OpenCode / HITL)
 
-- 兼容 KeePass / KeePassXC 的 `.kdbx` 文件（KDBX 3.1 / 4.x），支持 AES-256-CBC、ChaCha20、Twofish-256-CBC 与 Argon2d、Argon2id、AES-KDF。
-- 支持条目/分组、自定义字段、历史版本、回收站、附件管理、TOTP、密码生成器、数据库合并与 CSV 导出。
-- 多密码库管理，一次只解锁一个库；库文件位置完全由用户选择，各平台原生生物识别解锁。
-- 不支持 Web。**不支持浏览器集成 / 浏览器自动填充 / passkeys / KeePassXC-Browser 协议**。桌面端提供基础 Auto-Type（需系统辅助功能/输入权限）。
-- 附带 `gardecrin-cli` 命令行工具（create/info/ls/show/add/generate/export/import-csv/merge）。
-- SSH Agent、YubiKey 挑战响应、Secret Service 钥匙串同步、KeeShare 分组共享等平台集成已实现。
+Gardecrin is a cross-platform password manager compatible with KeePass / KeePassXC `.kdbx` files. Rust owns all password and database logic; Flutter is responsible only for the UI.
 
-详细功能范围与兼容性见 `docs/FORMAT_SUPPORT.md`、`docs/FEATURES.md`、`docs/NATIVE.md`；持续差距跟踪见 `docs/FEATURE_GAPS.md`。
+## Highlights
 
-## 快速开始
+- KeePass / KeePassXC-compatible `.kdbx` support (KDBX 3.1 / 4.x), with AES-256-CBC, ChaCha20, Twofish-256-CBC, and Argon2d, Argon2id, AES-KDF.
+- Entries and groups, custom fields, history, recycle bin, attachments, TOTP, password generator, database merge, and CSV import/export.
+- Multiple vaults with one unlocked vault at a time. Vault location is always chosen by the user, and native biometric unlock is available on desktop and mobile.
+- Bundled `gardecrin-cli` for create/info/ls/show/add/generate/export/import-csv/merge.
+- Platform integrations: SSH Agent, YubiKey challenge-response, Secret Service sync (Linux), and basic desktop Auto-Type.
+
+## Not supported
+
+- Web.
+- Browser integration, browser autofill, passkeys, and the KeePassXC-Browser protocol.
+- Online HIBP checks are not implemented; use the offline health report instead.
+
+## Quick start
 
 ```bash
 flutter pub get
-flutter_rust_bridge_codegen generate   # 需要 2.13.0
-cd rust && cargo test && cd ..
+flutter_rust_bridge_codegen generate   # 2.13.0
+(cd rust && cargo test)
 flutter analyze
-flutter run -d macos                   # 或 windows / linux / android / ios
+flutter run -d macos                   # macOS / Windows / Linux / Android / iOS
 ```
 
-## 文档
+## Documentation
 
-- `docs/FORMAT_SUPPORT.md` — KDBX 格式与密码学支持范围
-- `docs/FEATURES.md` — 功能清单、数据边界、测试覆盖
-- `docs/FEATURE_GAPS.md` — 与 KeePassXC 的功能差距及实现状态
-- `docs/NATIVE.md` — 各平台生物识别与安全存储实现
+Full details are maintained in English and Chinese under `docs/`:
+
+- [Features and architecture](docs/en/FEATURES.md) ([中文](docs/zh-CN/FEATURES.md))
+- [KDBX format support](docs/en/FORMAT_SUPPORT.md) ([中文](docs/zh-CN/FORMAT_SUPPORT.md))
+- [Native platform integration](docs/en/NATIVE.md) ([中文](docs/zh-CN/NATIVE.md))
+- [Feature gaps vs. KeePassXC](docs/en/FEATURE_GAPS.md) ([中文](docs/zh-CN/FEATURE_GAPS.md))
+
+## License
+
+Gardecrin is free software licensed under the GNU General Public License v3.0 (GPL-3.0). See [LICENSE](LICENSE).

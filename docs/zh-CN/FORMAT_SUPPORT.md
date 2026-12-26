@@ -1,5 +1,7 @@
 # KDBX 兼容性说明
 
+[English](../en/FORMAT_SUPPORT.md) | **简体中文**
+
 ## 已实现格式
 
 | 项目 | 支持情况 |
@@ -41,6 +43,6 @@
 ## 已知边界
 
 - KDBX 2.x 不支持。
-- YubiKey challenge-response 未实现（可使用密码 + 密钥文件）。
+- YubiKey challenge-response 不读写 KeePassXC 的 YubiKey 元数据；Gardecrin 使用额外密钥组件，挑战保存在本地密码库注册表中。
 - 写出 KDBX4 时统一使用版本 4.1；读取 4.0 文件后保存会升级为 4.1。
 - KDBX3 写出时使用 AES-KDF + Salsa20 inner stream，保持与旧版 KeePass 兼容。
