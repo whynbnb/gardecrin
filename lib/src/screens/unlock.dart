@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../branding.dart';
 import '../platform/biometric.dart';
 import '../platform/paths.dart';
 import '../platform/vault_registry.dart';
@@ -230,7 +231,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Gardecrin', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+                              Text(appDisplayName, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: scheme.onSurface)),
                               const SizedBox(height: 2),
                               Text('KeePass / KeePassXC 兼容密码库', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
                             ],

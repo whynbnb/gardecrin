@@ -1,4 +1,4 @@
-//! gardecrin-cli — command-line access to KeePass-compatible databases.
+//! Gardecrin CLI — command-line access to KeePass-compatible databases.
 //!
 //! Subset of keepassxc-cli: inspect, search, show, add, generate, export,
 //! import. All cryptography goes through the same Rust core as the GUI.
@@ -13,7 +13,7 @@ use rust_lib_gardecrin::core::keyfile;
 use rust_lib_gardecrin::core::model::{Database, Entry, Group, Kdf};
 
 fn usage() {
-    eprintln!("gardecrin-cli — KeePass-compatible database tool\n\n\
+    eprintln!("Gardecrin CLI — KeePass-compatible database tool\n\n\
 Usage:\n\
   gardecrin-cli create <file> [--name NAME] [--password PASS]\n\
   gardecrin-cli info <file> [--password PASS] [--keyfile FILE]\n\

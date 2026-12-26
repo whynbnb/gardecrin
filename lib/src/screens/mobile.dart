@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../branding.dart';
 import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
@@ -131,7 +132,7 @@ class _MobileShellState extends State<MobileShell> {
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42),
                 child: Text(
-                  c.vaults.isEmpty ? 'Gardecrin' : c.vaults.first.name,
+                  c.vaults.isEmpty ? appDisplayName : c.vaults.first.name,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

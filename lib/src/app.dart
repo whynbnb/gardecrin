@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'branding.dart';
 import 'screens/desktop.dart';
 import 'screens/mobile.dart';
 import 'screens/unlock.dart';
@@ -41,7 +42,7 @@ class _GardecrinAppState extends State<GardecrinApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Gardecrin',
+      title: appDisplayName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),

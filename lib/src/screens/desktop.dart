@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../branding.dart';
 import '../platform/biometric.dart';
 import '../platform/paths.dart';
 import '../rust/api.dart' as api;
@@ -172,7 +173,7 @@ class _TopBar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                vault?.name ?? 'Gardecrin',
+                vault?.name ?? appDisplayName,
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 2),
