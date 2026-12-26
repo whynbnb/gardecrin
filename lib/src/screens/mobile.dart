@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../branding.dart';
+import '../platform/biometric.dart';
 import '../platform/paths.dart';
 import '../rust/api.dart' as api;
 import '../state.dart';
@@ -277,15 +278,120 @@ class _MobileShellState extends State<MobileShell> {
   }
 }
 
-class _MobileSettings extends StatelessWidget {
+class _MobileSettings extends StatefulWidget {
   final VaultController controller;
 
   const _MobileSettings({required this.controller});
 
   @override
+  State<_MobileSettings> createState() => _MobileSettingsState();
+}
+
+class _MobileSettingsState extends State<_MobileSettings> {
+  final _biometric = Biometric();
+  bool _biometricAvailable = false;
+  bool _hasBiometricSecret = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshBiometric();
+  }
+
+  Future<void> _refreshBiometric() async {
+    final available = await _biometric.isAvailable;
+    if (!mounted) return;
+    if (!available) {
+      setState(() {
+        _biometricAvailable = false;
+        _hasBiometricSecret = false;
+      });
+      return;
+    }
+    final hasSecret = await _biometric.hasSecret;
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = true;
+      _hasBiometricSecret = hasSecret;
+    });
+  }
+
+  Future<void> _enableBiometric() async {
+    final entered = await showPasswordPrompt(
+      context,
+      title: '启用生物识别解锁',
+      label: '当前主密码',
+      icon: Icons.password_rounded,
+      confirmLabel: '确认',
+    );
+    if (entered == null || !mounted) return;
+    final ok = await _biometric.authenticate('确认启用生物识别解锁');
+    if (!ok || !mounted) return;
+    final stored = await _biometric.storeSecret(entered);
+    if (!mounted) return;
+    setState(() => _hasBiometricSecret = stored);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(stored ? '已启用生物识别解锁' : '生物识别存储失败')),
+    );
+  }
+
+  Future<void> _manageBiometric() async {
+    if (!_hasBiometricSecret) {
+      await _enableBiometric();
+      return;
+    }
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('生物识别解锁'),
+        content: const Text('已启用。解锁时验证一次指纹/面容后会自动进入密码库。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'disable'),
+            child: const Text('关闭'),
+          ),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, 'reset'),
+            child: const Text('重新设置'),
+          ),
+        ],
+      ),
+    );
+    if (action == 'disable') {
+      await _biometric.deleteSecret();
+      if (mounted) {
+        setState(() => _hasBiometricSecret = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已关闭生物识别解锁')),
+        );
+      }
+    } else if (action == 'reset') {
+      await _enableBiometric();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final c = controller;
+    final c = widget.controller;
     final items = <Widget>[
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.fingerprint_rounded),
+          title: const Text('生物识别解锁'),
+          subtitle: Text(
+            !_biometricAvailable
+                ? '此设备不支持或尚未录入指纹/面容'
+                : _hasBiometricSecret
+                    ? '已启用 · 验证一次后自动进入'
+                    : '未启用 · 点击设置',
+          ),
+          trailing: _biometricAvailable
+              ? Icon(_hasBiometricSecret ? Icons.check_circle_rounded : Icons.chevron_right_rounded)
+              : null,
+          onTap: _biometricAvailable ? _manageBiometric : null,
+        ),
+      ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.group_add_rounded),
@@ -442,57 +548,13 @@ class _MobileSettings extends StatelessWidget {
             title: const Text('合并其他密码库'),
             onTap: () async {
               final path = await AppPaths.pickDatabase();
-              if (path == null) return;
-              final passwordController = TextEditingController();
-              String? keyfilePath;
-              final confirmed = await showDialog<bool>(
+              if (path == null || !context.mounted) return;
+              final input = await showDialog<_MergeInput>(
                 context: context,
-                builder: (context) => StatefulBuilder(
-                  builder: (context, setDialogState) => AlertDialog(
-                    title: const Text('合并其他密码库'),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextField(
-                          controller: passwordController,
-                          obscureText: true,
-                          decoration: const InputDecoration(labelText: '待合并文件密码'),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                keyfilePath == null ? '未选择密钥文件' : AppPaths.displayName(keyfilePath!),
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () async {
-                                final picked = await AppPaths.pickKeyfile();
-                                if (picked != null) setDialogState(() => keyfilePath = picked);
-                              },
-                              child: const Text('密钥文件'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('合并'),
-                      ),
-                    ],
-                  ),
-                ),
+                builder: (_) => const _MergeInputDialog(),
               );
-              final password = passwordController.text;
-              passwordController.dispose();
-              if (confirmed != true) return;
-              final changes = await c.merge(path, password, keyfilePath);
+              if (input == null) return;
+              final changes = await c.merge(path, input.password, input.keyfilePath);
               if (context.mounted && changes != null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('合并完成：$changes 项变更')),
@@ -512,6 +574,74 @@ class _MobileSettings extends StatelessWidget {
       itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (_, index) => items[index],
+    );
+  }
+}
+
+class _MergeInput {
+  final String password;
+  final String? keyfilePath;
+
+  const _MergeInput(this.password, this.keyfilePath);
+}
+
+class _MergeInputDialog extends StatefulWidget {
+  const _MergeInputDialog();
+
+  @override
+  State<_MergeInputDialog> createState() => _MergeInputDialogState();
+}
+
+class _MergeInputDialogState extends State<_MergeInputDialog> {
+  final _password = TextEditingController();
+  String? _keyfilePath;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('合并其他密码库'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _password,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: '待合并文件密码'),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _keyfilePath == null ? '未选择密钥文件' : AppPaths.displayName(_keyfilePath!),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  final picked = await AppPaths.pickKeyfile();
+                  if (picked != null && mounted) setState(() => _keyfilePath = picked);
+                },
+                child: const Text('密钥文件'),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _MergeInput(_password.text, _keyfilePath)),
+          child: const Text('合并'),
+        ),
+      ],
     );
   }
 }

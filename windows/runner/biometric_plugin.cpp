@@ -147,6 +147,12 @@ void RegisterBiometricPlugin(flutter::BinaryMessenger* messenger) {
           }
           result->Success(Value(StoreSecret(ToWide(*secret))));
         } else if (call.method_name() == "loadSecret") {
+          // Require verification before releasing the stored secret so the
+          // unlock flow only shows a single prompt and cannot bypass auth.
+          if (!RequestVerification()) {
+            result->Success();
+            return;
+          }
           auto secret = StoredSecret();
           if (secret) {
             result->Success(Value(ToNarrow(*secret)));

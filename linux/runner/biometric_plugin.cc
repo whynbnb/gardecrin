@@ -81,6 +81,18 @@ void HandleMethodCall(FlMethodChannel* channel,
     }
     Respond(call, fl_value_new_bool(ok));
   } else if (g_strcmp0(method, "loadSecret") == 0) {
+    // Verify identity before releasing the secret so unlock only needs one
+    // authentication prompt (and loadSecret cannot bypass authentication).
+    bool verified = false;
+    if (CommandExists("pkexec")) {
+      verified = RunCommand("timeout 30 pkexec --user root true >/dev/null 2>&1") == 0;
+    } else if (CommandExists("fprintd-verify")) {
+      verified = RunCommand("timeout 30 fprintd-verify $(id -un) >/dev/null 2>&1") == 0;
+    }
+    if (!verified) {
+      Respond(call, fl_value_new_null());
+      return;
+    }
     const std::string output = ReadCommand((SecretToolCommand("lookup")).c_str());
     Respond(call, output.empty() ? fl_value_new_null()
                                  : fl_value_new_string(output.c_str()));

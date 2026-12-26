@@ -749,28 +749,13 @@ class _SettingsDialogState extends State<SettingsDialog> {
   }
 
   Future<void> _enableBiometric(VaultController c) async {
-    final passwordController = TextEditingController();
-    final entered = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('启用生物识别'),
-        content: TextField(
-          controller: passwordController,
-          obscureText: true,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: '当前主密码'),
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, passwordController.text),
-            child: const Text('确认'),
-          ),
-        ],
-      ),
+    final entered = await showPasswordPrompt(
+      context,
+      title: '启用生物识别',
+      label: '当前主密码',
+      icon: Icons.password_rounded,
+      confirmLabel: '确认',
     );
-    passwordController.dispose();
     if (entered == null) return;
     final ok = await _biometric.authenticate('确认启用生物识别');
     if (!ok) return;

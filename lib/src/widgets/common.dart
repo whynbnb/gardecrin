@@ -192,3 +192,119 @@ class SectionTitle extends StatelessWidget {
     );
   }
 }
+
+/// Password prompt dialog that owns its TextEditingController for the whole
+/// route lifetime (disposing right after showDialog returns crashes the exit
+/// transition). Optionally offers a single-prompt biometric unlock button.
+Future<String?> showPasswordPrompt(
+  BuildContext context, {
+  required String title,
+  String label = '主密码',
+  IconData icon = Icons.password_outlined,
+  String? helperText,
+  bool autofocus = true,
+  String confirmLabel = '解锁',
+  String? biometricLabel,
+  Future<String?> Function()? onBiometric,
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _PasswordPromptDialog(
+      title: title,
+      label: label,
+      icon: icon,
+      helperText: helperText,
+      autofocus: autofocus,
+      confirmLabel: confirmLabel,
+      biometricLabel: biometricLabel,
+      onBiometric: onBiometric,
+    ),
+  );
+}
+
+class _PasswordPromptDialog extends StatefulWidget {
+  final String title;
+  final String label;
+  final IconData icon;
+  final String? helperText;
+  final bool autofocus;
+  final String confirmLabel;
+  final String? biometricLabel;
+  final Future<String?> Function()? onBiometric;
+
+  const _PasswordPromptDialog({
+    required this.title,
+    required this.label,
+    required this.icon,
+    required this.helperText,
+    required this.autofocus,
+    required this.confirmLabel,
+    required this.biometricLabel,
+    required this.onBiometric,
+  });
+
+  @override
+  State<_PasswordPromptDialog> createState() => _PasswordPromptDialogState();
+}
+
+class _PasswordPromptDialogState extends State<_PasswordPromptDialog> {
+  final _controller = TextEditingController();
+  bool _biometricBusy = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runBiometric() async {
+    final action = widget.onBiometric;
+    if (action == null || _biometricBusy) return;
+    setState(() => _biometricBusy = true);
+    final secret = await action();
+    if (!mounted) return;
+    setState(() => _biometricBusy = false);
+    if (secret != null) Navigator.pop(context, secret);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _controller,
+            obscureText: true,
+            autofocus: widget.autofocus,
+            decoration: InputDecoration(
+              labelText: widget.label,
+              prefixIcon: Icon(widget.icon),
+            ),
+            onSubmitted: (value) => Navigator.pop(context, value),
+          ),
+          if (widget.helperText != null) ...[
+            const SizedBox(height: 8),
+            Text(widget.helperText!, style: const TextStyle(fontSize: 11)),
+          ],
+          if (widget.biometricLabel != null && widget.onBiometric != null)
+            TextButton.icon(
+              onPressed: _biometricBusy ? null : _runBiometric,
+              icon: _biometricBusy
+                  ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.fingerprint_rounded, size: 18),
+              label: Text(widget.biometricLabel!),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
+}

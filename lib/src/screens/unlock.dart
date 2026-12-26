@@ -24,6 +24,8 @@ class UnlockScreen extends StatefulWidget {
 class _UnlockScreenState extends State<UnlockScreen> {
   final _biometric = Biometric();
   bool _biometricAvailable = false;
+  bool _hasBiometricSecret = false;
+  bool _unlocking = false;
   bool _showForm = false;
   bool _creating = false;
   bool _obscure = true;
@@ -43,8 +45,24 @@ class _UnlockScreenState extends State<UnlockScreen> {
     super.initState();
     // Rebuild so the confirm-password field and strength meter react to typing.
     _passwordController.addListener(_onPasswordChanged);
-    _biometric.isAvailable.then((available) {
-      if (mounted) setState(() => _biometricAvailable = available);
+    _refreshBiometric();
+  }
+
+  Future<void> _refreshBiometric() async {
+    final available = await _biometric.isAvailable;
+    if (!mounted) return;
+    if (!available) {
+      setState(() {
+        _biometricAvailable = false;
+        _hasBiometricSecret = false;
+      });
+      return;
+    }
+    final hasSecret = await _biometric.hasSecret;
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = true;
+      _hasBiometricSecret = hasSecret;
     });
   }
 
@@ -83,54 +101,49 @@ class _UnlockScreenState extends State<UnlockScreen> {
   }
 
   Future<void> _unlockRecord(VaultRecord record) async {
-    final passwordController = TextEditingController();
-    final hasSecret = _biometricAvailable && await _biometric.hasSecret;
-    final password = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('解锁 ${record.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: passwordController,
-              obscureText: true,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: '主密码', prefixIcon: Icon(Icons.password_outlined)),
-              onSubmitted: (value) => Navigator.pop(context, value),
-            ),
-            if (record.keyfilePath != null) ...[
-              const SizedBox(height: 8),
-              Text('密钥文件：${record.keyfilePath!.split(RegExp(r'[\\/]')).last}',
-                  style: const TextStyle(fontSize: 11)),
-            ],
-            if (hasSecret)
-              TextButton.icon(
-                onPressed: () async {
-                  if (!await _biometric.authenticate('解锁密码库')) return;
-                  final secret = await _biometric.loadSecret();
-                  if (secret != null) passwordController.text = secret;
-                },
-                icon: const Icon(Icons.fingerprint_rounded, size: 18),
-                label: const Text('生物识别填入'),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, passwordController.text),
-            child: const Text('解锁'),
-          ),
-        ],
-      ),
+    if (_unlocking) return;
+    final controller = widget.controller;
+    if (_biometricAvailable && _hasBiometricSecret) {
+      // loadSecret performs the platform authentication itself (single prompt).
+      final secret = await _biometric.loadSecret();
+      if (!mounted) return;
+      if (secret != null) {
+        setState(() => _unlocking = true);
+        await controller.unlockRecord(record, secret);
+        if (!mounted) return;
+        setState(() => _unlocking = false);
+        if (controller.isUnlocked) return;
+        // The stored secret no longer opens this vault (e.g. the master
+        // password was changed). Drop it and fall back to the password prompt.
+        await _biometric.deleteSecret();
+        if (mounted) setState(() => _hasBiometricSecret = false);
+        if (!mounted) return;
+      }
+    }
+    await _promptPassword(record);
+  }
+
+  Future<void> _promptPassword(VaultRecord record) async {
+    final controller = widget.controller;
+    final hasSecret = _biometricAvailable && _hasBiometricSecret;
+    final password = await showPasswordPrompt(
+      context,
+      title: '解锁 ${record.name}',
+      helperText: record.keyfilePath == null
+          ? null
+          : '密钥文件：${record.keyfilePath!.split(RegExp(r'[\\/]')).last}',
+      autofocus: !hasSecret,
+      biometricLabel: hasSecret ? '使用指纹解锁' : null,
+      onBiometric: hasSecret ? () => _biometric.loadSecret() : null,
     );
-    passwordController.dispose();
-    if (password == null) return;
-    await widget.controller.unlockRecord(record, password);
+    if (password == null || !mounted) return;
+    setState(() => _unlocking = true);
+    await controller.unlockRecord(record, password);
+    if (mounted) setState(() => _unlocking = false);
   }
 
   Future<void> _submit() async {
+    final controller = widget.controller;
     final path = _pathController.text.trim();
     if (path.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -156,7 +169,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
     }
 
     if (_creating) {
-      await widget.controller.create(
+      await controller.create(
         path: path,
         password: password,
         name: _nameController.text.trim().isEmpty ? '我的密码库' : _nameController.text.trim(),
@@ -167,13 +180,19 @@ class _UnlockScreenState extends State<UnlockScreen> {
         iterations: _iterations,
       );
     } else {
-      await widget.controller.open(path, password, _keyfilePath);
+      await controller.open(path, password, _keyfilePath);
     }
-    if (widget.controller.isUnlocked && _remember && _biometricAvailable) {
+    if (controller.isUnlocked && _remember && _biometricAvailable) {
       final ok = await _biometric.authenticate('确认启用生物识别解锁');
       if (ok) {
         final stored = await _biometric.storeSecret(password);
-        if (!stored && mounted) _showError('生物识别存储失败');
+        if (mounted) {
+          if (stored) {
+            setState(() => _hasBiometricSecret = true);
+          } else {
+            _showError('生物识别存储失败');
+          }
+        }
       }
     }
   }
@@ -270,51 +289,78 @@ class _UnlockScreenState extends State<UnlockScreen> {
                             for (final record in c.databases)
                               Card(
                                 child: ListTile(
+                                  onTap: _unlocking ? null : () => _unlockRecord(record),
                                   leading: CircleAvatar(
                                     backgroundColor: scheme.primaryContainer,
                                     child: Icon(Icons.vpn_key_outlined, size: 19, color: scheme.onPrimaryContainer),
                                   ),
-                                  title: Text(record.name, overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(record.path, overflow: TextOverflow.ellipsis,
+                                  title: Text(record.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  subtitle: Text(record.path, maxLines: 1, overflow: TextOverflow.ellipsis,
                                       style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: '解锁',
-                                        icon: const Icon(Icons.login_rounded),
-                                        onPressed: () => _unlockRecord(record),
-                                      ),
-                                      IconButton(
-                                        tooltip: '从列表移除',
-                                        icon: const Icon(Icons.delete_outline_rounded),
-                                        onPressed: () => c.forget(record),
-                                      ),
-                                    ],
-                                  ),
+                                  trailing: _unlocking
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(12),
+                                          child: SizedBox.square(
+                                            dimension: 20,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          ),
+                                        )
+                                      : Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              tooltip: _hasBiometricSecret ? '指纹解锁' : '解锁',
+                                              icon: Icon(
+                                                _hasBiometricSecret
+                                                    ? Icons.fingerprint_rounded
+                                                    : Icons.login_rounded,
+                                              ),
+                                              onPressed: () => _unlockRecord(record),
+                                            ),
+                                            IconButton(
+                                              tooltip: '从列表移除',
+                                              icon: const Icon(Icons.delete_outline_rounded),
+                                              onPressed: () => c.forget(record),
+                                            ),
+                                          ],
+                                        ),
                                 ),
                               ),
                           ],
                         ),
                       const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              onPressed: () => _openForm(creating: false),
-                              icon: const Icon(Icons.folder_open_rounded, size: 18),
-                              label: const Text('添加已有库'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () => _openForm(creating: true),
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('新建密码库'),
-                            ),
-                          ),
-                        ],
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final addButton = FilledButton.tonalIcon(
+                            onPressed: () => _openForm(creating: false),
+                            icon: const Icon(Icons.folder_open_rounded, size: 18),
+                            label: const Text('添加已有库', maxLines: 1, softWrap: false),
+                          );
+                          final createButton = FilledButton.icon(
+                            onPressed: () => _openForm(creating: true),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('新建密码库', maxLines: 1, softWrap: false),
+                          );
+                          // Narrow portrait phones: stack full-width buttons so
+                          // labels never wrap or collapse into two lines.
+                          if (constraints.maxWidth < 360) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                addButton,
+                                const SizedBox(height: 10),
+                                createButton,
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: addButton),
+                              const SizedBox(width: 12),
+                              Expanded(child: createButton),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 10),
                       SizedBox(
@@ -325,7 +371,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
                             builder: (_) => YubiKeyDialog(controller: c),
                           ),
                           icon: const Icon(Icons.security_rounded, size: 18),
-                          label: const Text('使用 YubiKey 解锁'),
+                          label: const Text('使用 YubiKey 解锁', maxLines: 1, softWrap: false),
                         ),
                       ),
                     ] else ...[

@@ -91,38 +91,13 @@ class VaultSwitchDialog extends StatelessWidget {
   }
 
   Future<void> _unlock(BuildContext context, VaultRecord record) async {
-    final passwordController = TextEditingController();
-    final password = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('解锁 ${record.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: passwordController,
-              obscureText: true,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: '主密码', prefixIcon: Icon(Icons.password_outlined)),
-              onSubmitted: (value) => Navigator.pop(context, value),
-            ),
-            if (record.hasYubiKey)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('该库启用了 YubiKey，请在解锁界面使用 YubiKey 解锁。', style: TextStyle(fontSize: 11)),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, passwordController.text),
-            child: const Text('解锁'),
-          ),
-        ],
-      ),
+    final password = await showPasswordPrompt(
+      context,
+      title: '解锁 ${record.name}',
+      helperText: record.hasYubiKey
+          ? '该库启用了 YubiKey，请在解锁界面使用 YubiKey 解锁。'
+          : null,
     );
-    passwordController.dispose();
     if (password == null || !context.mounted) return;
     await controller.unlockRecord(record, password);
     if (context.mounted && controller.isUnlocked) Navigator.pop(context);
