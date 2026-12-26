@@ -135,24 +135,33 @@ class _IconPickerDialogState extends State<IconPickerDialog> {
             children: [
               Text('标准图标', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary)),
               const SizedBox(height: 8),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 8, mainAxisSpacing: 4, crossAxisSpacing: 4),
-                itemCount: kStandardIcons.length,
-                itemBuilder: (context, index) {
-                  final id = kStandardIcons.keys.elementAt(index);
-                  final selected = widget.currentCustomUuid == null && widget.currentIconId == id;
-                  return InkWell(
-                    onTap: () => Navigator.pop(context, (id, null)),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.4)),
-                      ),
-                      child: Icon(iconForId(id), size: 20, color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = (constraints.maxWidth / 48).floor().clamp(5, 8);
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisSpacing: 4,
+                      crossAxisSpacing: 4,
                     ),
+                    itemCount: kStandardIcons.length,
+                    itemBuilder: (context, index) {
+                      final id = kStandardIcons.keys.elementAt(index);
+                      final selected = widget.currentCustomUuid == null && widget.currentIconId == id;
+                      return InkWell(
+                        onTap: () => Navigator.pop(context, (id, null)),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.4)),
+                          ),
+                          child: Icon(iconForId(id), size: 20, color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant),
+                        ),
+                      );
+                    },
                   );
                 },
               ),

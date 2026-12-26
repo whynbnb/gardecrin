@@ -342,13 +342,13 @@ class _UnlockScreenState extends State<UnlockScreen> {
                       TextField(
                         controller: _pathController,
                         readOnly: true,
+                        onTap: () => _pickPath(save: _creating),
                         decoration: InputDecoration(
-                          hintText: _creating ? '点击右侧按钮选择保存位置' : '点击右侧按钮选择 .kdbx 文件',
+                          hintText: _creating ? '选择保存位置' : '选择 .kdbx 文件',
                           prefixIcon: const Icon(Icons.folder_open_rounded, size: 19),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.browse_gallery_rounded, size: 19),
-                            tooltip: '浏览',
+                          suffixIcon: TextButton(
                             onPressed: () => _pickPath(save: _creating),
+                            child: const Text('浏览'),
                           ),
                         ),
                       ),
@@ -361,30 +361,44 @@ class _UnlockScreenState extends State<UnlockScreen> {
                         ),
                         const SizedBox(height: 16),
                         _label('安全参数'),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _kdf,
-                                decoration: const InputDecoration(labelText: 'KDF'),
-                                items: api.supportedKdfs()
-                                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                                    .toList(),
-                                onChanged: (v) => setState(() => _kdf = v ?? _kdf),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _cipher,
-                                decoration: const InputDecoration(labelText: '加密算法'),
-                                items: api.supportedCiphers()
-                                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                                    .toList(),
-                                onChanged: (v) => setState(() => _cipher = v ?? _cipher),
-                              ),
-                            ),
-                          ],
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final kdfField = DropdownButtonFormField<String>(
+                              initialValue: _kdf,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: 'KDF'),
+                              items: api.supportedKdfs()
+                                  .map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis)))
+                                  .toList(),
+                              onChanged: (v) => setState(() => _kdf = v ?? _kdf),
+                            );
+                            final cipherField = DropdownButtonFormField<String>(
+                              initialValue: _cipher,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: '加密算法'),
+                              items: api.supportedCiphers()
+                                  .map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis)))
+                                  .toList(),
+                              onChanged: (v) => setState(() => _cipher = v ?? _cipher),
+                            );
+                            if (constraints.maxWidth < 420) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  kdfField,
+                                  const SizedBox(height: 12),
+                                  cipherField,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: kdfField),
+                                const SizedBox(width: 12),
+                                Expanded(child: cipherField),
+                              ],
+                            );
+                          },
                         ),
                         if (_kdf != 'AES-KDF') ...[
                           const SizedBox(height: 8),

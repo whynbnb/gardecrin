@@ -59,7 +59,7 @@ class _GeneratorSheetState extends State<GeneratorSheet> {
   Widget build(BuildContext context) {
     final strength = api.passwordStrength(text: _value);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

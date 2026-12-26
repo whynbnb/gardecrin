@@ -245,66 +245,87 @@ class _EntryEditorPageState extends State<EntryEditorPage> {
 
   Widget _fieldTile(int index) {
     final field = _fields[index];
+    final keyField = TextField(
+      controller: field.keyController,
+      decoration: const InputDecoration(labelText: '字段名', isDense: true),
+      onChanged: (v) => setState(() => field.key = v),
+    );
+    final valueField = TextField(
+      controller: field.valueController,
+      maxLines: field.key == 'Notes' ? 4 : 1,
+      obscureText: field.protected && field.obscured,
+      decoration: InputDecoration(
+        labelText: '值',
+        isDense: true,
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (field.key == 'Password')
+              IconButton(
+                tooltip: '生成密码',
+                icon: const Icon(Icons.casino),
+                onPressed: () => _openGenerator(index),
+              ),
+            if (field.protected)
+              IconButton(
+                tooltip: field.obscured ? '显示' : '隐藏',
+                icon: Icon(field.obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                onPressed: () => setState(() => field.obscured = !field.obscured),
+              ),
+          ],
+        ),
+      ),
+    );
+    final fieldActions = [
+      IconButton(
+        tooltip: field.protected ? '已保护' : '保护此字段',
+        icon: Icon(field.protected ? Icons.lock : Icons.lock_outline),
+        color: field.protected ? Theme.of(context).colorScheme.primary : null,
+        onPressed: () => setState(() => field.protected = !field.protected),
+      ),
+      IconButton(
+        tooltip: '删除字段',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () {
+          setState(() {
+            field.dispose();
+            _fields.removeAt(index);
+          });
+        },
+      ),
+    ];
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 130,
-              child: TextField(
-                controller: field.keyController,
-                decoration: const InputDecoration(labelText: '字段名', isDense: true),
-                onChanged: (v) => setState(() => field.key = v),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: field.valueController,
-                maxLines: field.key == 'Notes' ? 4 : 1,
-                obscureText: field.protected && field.obscured,
-                decoration: InputDecoration(
-                  labelText: '值',
-                  isDense: true,
-                  suffixIcon: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (field.key == 'Password')
-                        IconButton(
-                          tooltip: '生成密码',
-                          icon: const Icon(Icons.casino),
-                          onPressed: () => _openGenerator(index),
-                        ),
-                      if (field.protected)
-                        IconButton(
-                          tooltip: field.obscured ? '显示' : '隐藏',
-                          icon: Icon(field.obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                          onPressed: () => setState(() => field.obscured = !field.obscured),
-                        ),
-                    ],
-                  ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 560) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 140, child: keyField),
+                  const SizedBox(width: 8),
+                  Expanded(child: valueField),
+                  ...fieldActions,
+                ],
+              );
+            }
+            // Portrait phones: stack key and value so controls have room to
+            // breathe and the value never collapses to a sliver.
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: keyField),
+                    ...fieldActions,
+                  ],
                 ),
-              ),
-            ),
-            IconButton(
-              tooltip: field.protected ? '已保护' : '保护此字段',
-              icon: Icon(field.protected ? Icons.lock : Icons.lock_outline),
-              color: field.protected ? Theme.of(context).colorScheme.primary : null,
-              onPressed: () => setState(() => field.protected = !field.protected),
-            ),
-            IconButton(
-              tooltip: '删除字段',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () {
-                setState(() {
-                  field.dispose();
-                  _fields.removeAt(index);
-                });
-              },
-            ),
-          ],
+                const SizedBox(height: 8),
+                valueField,
+              ],
+            );
+          },
         ),
       ),
     );

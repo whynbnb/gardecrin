@@ -185,33 +185,56 @@ class _MobileShellState extends State<MobileShell> {
               ),
             ),
             Expanded(
-              child: ListView.builder(
-                itemCount: c.rows.length,
-                itemBuilder: (context, index) {
-                  final row = c.rows[index];
-                  return ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.key, size: 18)),
-                    title: Text(row.title.isEmpty ? '(无标题)' : row.title),
-                    subtitle: Text(row.username, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (row.hasTotp) const Icon(Icons.timer, size: 16),
-                        if (row.expired) const Icon(Icons.event_busy, color: Colors.red, size: 16),
-                        const Icon(Icons.chevron_right),
-                      ],
+              child: c.rows.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.search_off_rounded, size: 40, color: scheme.onSurfaceVariant),
+                            const SizedBox(height: 10),
+                            Text(
+                              c.selectedGroupUuid == null ? '还没有条目' : '该分组没有条目',
+                              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 96),
+                      itemCount: c.rows.length,
+                      itemBuilder: (context, index) {
+                        final row = c.rows[index];
+                        return ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.key, size: 18)),
+                          title: Text(
+                            row.title.isEmpty ? '(无标题)' : row.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(row.username, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (row.hasTotp) const Icon(Icons.timer, size: 16),
+                              if (row.expired) const Icon(Icons.event_busy, color: Colors.red, size: 16),
+                              const Icon(Icons.chevron_right),
+                            ],
+                          ),
+                          onTap: () {
+                            c.touch();
+                            _openDetail(row.uuid);
+                          },
+                        );
+                      },
                     ),
-                    onTap: () {
-                      c.touch();
-                      _openDetail(row.uuid);
-                    },
-                  );
-                },
-              ),
             ),
           ] else if (_tab == 1)
             Expanded(
               child: ListView.builder(
+                padding: const EdgeInsets.only(bottom: 24),
                 itemCount: c.groups.length,
                 itemBuilder: (context, index) {
                   final group = c.groups[index];
@@ -262,9 +285,7 @@ class _MobileSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+    final items = <Widget>[
         Card(
           child: ListTile(
             leading: const Icon(Icons.group_add_rounded),
@@ -480,12 +501,17 @@ class _MobileSettings extends StatelessWidget {
             },
           ),
         ),
-        const ListTile(
-          leading: Icon(Icons.info_outline),
-          title: Text('兼容 KDBX 3.1 / 4.x'),
-          subtitle: Text('数据仅在本机解密；Rust 负责全部密码学逻辑。'),
-        ),
-      ],
+      const ListTile(
+        leading: Icon(Icons.info_outline),
+        title: Text('兼容 KDBX 3.1 / 4.x'),
+        subtitle: Text('数据仅在本机解密；Rust 负责全部密码学逻辑。'),
+      ),
+    ];
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (_, index) => items[index],
     );
   }
 }

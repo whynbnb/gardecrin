@@ -355,77 +355,96 @@ class _HeaderCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: scheme.primary.withValues(alpha: 0.18)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: scheme.primary,
-            child: Icon(Icons.key_rounded, color: scheme.onPrimary, size: 24),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: scheme.primary,
+                child: Icon(Icons.key_rounded, color: scheme.onPrimary, size: 24),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title.isEmpty ? '(无标题)' : title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      username.isEmpty ? '未设置用户名' : username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title.isEmpty ? '(无标题)' : title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
+          const SizedBox(height: 10),
+          // Keep actions on their own row so narrow portrait screens give the
+          // title the full width instead of squeezing it one character wide.
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 2,
+            runSpacing: 2,
+            children: [
+              Tooltip(
+                message: '复制标题',
+                child: IconButton(
+                  icon: const Icon(Icons.copy_all_outlined, size: 19),
+                  onPressed: () => _copy(title),
+                ),
+              ),
+              if (onAutoType != null)
+                Tooltip(
+                  message: '自动输入（聚焦目标窗口后点击）',
+                  child: IconButton(
+                    icon: const Icon(Icons.keyboard_rounded, size: 19),
+                    onPressed: onAutoType,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  username.isEmpty ? '未设置用户名' : username,
-                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              Tooltip(
+                message: '克隆条目',
+                child: IconButton(
+                  icon: const Icon(Icons.copy_rounded, size: 19),
+                  onPressed: onClone,
                 ),
-              ],
-            ),
-          ),
-          Tooltip(
-            message: '复制标题',
-            child: IconButton(
-              icon: const Icon(Icons.copy_all_outlined, size: 19),
-              onPressed: () => _copy(title),
-            ),
-          ),
-          if (onAutoType != null)
-            Tooltip(
-              message: '自动输入（聚焦目标窗口后点击）',
-              child: IconButton(
-                icon: const Icon(Icons.keyboard_rounded, size: 19),
-                onPressed: onAutoType,
               ),
-            ),
-          Tooltip(
-            message: '克隆条目',
-            child: IconButton(
-              icon: const Icon(Icons.copy_rounded, size: 19),
-              onPressed: onClone,
-            ),
-          ),
-          Tooltip(
-            message: '移动条目',
-            child: IconButton(
-              icon: const Icon(Icons.move_down_rounded, size: 19),
-              onPressed: onMove,
-            ),
-          ),
-          Tooltip(
-            message: '编辑条目',
-            child: IconButton(
-              icon: const Icon(Icons.edit_outlined, size: 19),
-              onPressed: onEdit,
-            ),
-          ),
-          Tooltip(
-            message: '删除条目',
-            child: IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, size: 19),
-              onPressed: onDelete,
-            ),
+              Tooltip(
+                message: '移动条目',
+                child: IconButton(
+                  icon: const Icon(Icons.move_down_rounded, size: 19),
+                  onPressed: onMove,
+                ),
+              ),
+              Tooltip(
+                message: '编辑条目',
+                child: IconButton(
+                  icon: const Icon(Icons.edit_outlined, size: 19),
+                  onPressed: onEdit,
+                ),
+              ),
+              Tooltip(
+                message: '删除条目',
+                child: IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                  onPressed: onDelete,
+                ),
+              ),
+            ],
           ),
         ],
       ),
